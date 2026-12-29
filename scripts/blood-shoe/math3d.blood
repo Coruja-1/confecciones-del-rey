@@ -1,0 +1,205 @@
+namespace blood_shoe
+
+@derive(Copy)
+pub struct V3 {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+@derive(Copy)
+pub struct V2 {
+    pub x: f64,
+    pub y: f64,
+}
+
+pub fn v3(x: f64, y: f64, z: f64) -> V3 {
+    V3 { x, y, z }
+}
+
+pub fn v2(x: f64, y: f64) -> V2 {
+    V2 { x, y }
+}
+
+pub fn vadd(a: V3, b: V3) -> V3 {
+    V3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
+}
+
+pub fn vsub(a: V3, b: V3) -> V3 {
+    V3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+}
+
+pub fn vscale(a: V3, s: f64) -> V3 {
+    V3 { x: a.x * s, y: a.y * s, z: a.z * s }
+}
+
+pub fn vdot(a: V3, b: V3) -> f64 {
+    a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+pub fn vcross(a: V3, b: V3) -> V3 {
+    V3 {
+        x: a.y * b.z - a.z * b.y,
+        y: a.z * b.x - a.x * b.z,
+        z: a.x * b.y - a.y * b.x,
+    }
+}
+
+pub fn vlen(a: V3) -> f64 {
+    (a.x * a.x + a.y * a.y + a.z * a.z).sqrt()
+}
+
+pub fn vnorm(a: V3) -> V3 {
+    let l = vlen(a)
+    if l < 1e-12 {
+        return V3 { x: 0.0, y: 1.0, z: 0.0 }
+    }
+    vscale(a, 1.0 / l)
+}
+
+pub fn vlerp(a: V3, b: V3, t: f64) -> V3 {
+    vadd(vscale(a, 1.0 - t), vscale(b, t))
+}
+
+pub fn vdist(a: V3, b: V3) -> f64 {
+    vlen(vsub(a, b))
+}
+
+pub fn clampf(x: f64, lo: f64, hi: f64) -> f64 {
+    if x < lo { lo } else if x > hi { hi } else { x }
+}
+
+pub fn sstep(e0: f64, e1: f64, x: f64) -> f64 {
+    let t = clampf((x - e0) / (e1 - e0), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+
+pub fn catmull2_closed(xs: [f64], ys: [f64], u: f64) -> V2 {
+    v2(catmull_periodic(xs, u), catmull_periodic(ys, u))
+}
+
+pub fn fract(x: f64) -> f64 {
+    x - x.floor()
+}
+
+pub fn srgb_to_linear(c8: f64) -> f64 {
+    let c = c8 / 255.0
+    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).pow(2.4) }
+}
+
+pub fn bezier(p0: f64, p1: f64, p2: f64, p3: f64, t: f64) -> f64 {
+    let s = 1.0 - t
+    s * s * s * p0 + 3.0 * s * s * t * p1 + 3.0 * s * t * t * p2 + t * t * t * p3
+}
+
+pub fn bezier3(p0: V3, p1: V3, p2: V3, p3: V3, t: f64) -> V3 {
+    let s = 1.0 - t
+    vadd(vadd(vscale(p0, s * s * s), vscale(p1, 3.0 * s * s * t)), vadd(vscale(p2, 3.0 * s * t * t), vscale(p3, t * t * t)))
+}
+
+pub fn catmull1(p0: f64, p1: f64, p2: f64, p3: f64, t: f64) -> f64 {
+    let t2 = t * t
+    let t3 = t2 * t
+    0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+}
+
+priv fn wrap_i(i: i64, n: i64) -> u64 {
+    let r = i % n
+    if r < 0 { (r + n).to_u64() } else { r.to_u64() }
+}
+
+priv fn clamp_i(i: i64, lo: i64, hi: i64) -> u64 {
+    if i < lo { lo.to_u64() } else if i > hi { hi.to_u64() } else { i.to_u64() }
+}
+
+pub fn catmull_periodic(vals: [f64], u: f64) -> f64 {
+    let n = vals.len().to_i64()
+    let un = u - u.floor()
+    let fpos = un * vals.len().to_f64()
+    let seg = fpos.floor().to_i64()
+    let t = fpos - fpos.floor()
+    let i0 = wrap_i(seg - 1, n)
+    let i1 = wrap_i(seg, n)
+    let i2 = wrap_i(seg + 1, n)
+    let i3 = wrap_i(seg + 2, n)
+    catmull1(vals[i0], vals[i1], vals[i2], vals[i3], t)
+}
+
+pub fn catmull_clamped(vals: [f64], u: f64) -> f64 {
+    let n = vals.len().to_i64()
+    let fpos = clampf(u, 0.0, 1.0) * (n - 1).to_f64()
+    let seg = fpos.floor().to_i64()
+    let t = fpos - fpos.floor()
+    let i0 = clamp_i(seg - 1, 0, n - 1)
+    let i1 = clamp_i(seg, 0, n - 1)
+    let i2 = clamp_i(seg + 1, 0, n - 1)
+    let i3 = clamp_i(seg + 2, 0, n - 1)
+    catmull1(vals[i0], vals[i1], vals[i2], vals[i3], t)
+}
+
+pub fn catmull3_closed(pts: [V3], u: f64) -> V3 {
+    let n = pts.len().to_i64()
+    let un = u - u.floor()
+    let fpos = un * pts.len().to_f64()
+    let seg = fpos.floor().to_i64()
+    let t = fpos - fpos.floor()
+    let p0 = pts[wrap_i(seg - 1, n)]
+    let p1 = pts[wrap_i(seg, n)]
+    let p2 = pts[wrap_i(seg + 1, n)]
+    let p3 = pts[wrap_i(seg + 2, n)]
+    V3 {
+        x: catmull1(p0.x, p1.x, p2.x, p3.x, t),
+        y: catmull1(p0.y, p1.y, p2.y, p3.y, t),
+        z: catmull1(p0.z, p1.z, p2.z, p3.z, t),
+    }
+}
+
+pub fn catmull3_open(pts: [V3], u: f64) -> V3 {
+    let n = pts.len().to_i64()
+    let fpos = clampf(u, 0.0, 1.0) * (n - 1).to_f64()
+    let seg = fpos.floor().to_i64()
+    let t = fpos - fpos.floor()
+    let p0 = pts[clamp_i(seg - 1, 0, n - 1)]
+    let p1 = pts[clamp_i(seg, 0, n - 1)]
+    let p2 = pts[clamp_i(seg + 1, 0, n - 1)]
+    let p3 = pts[clamp_i(seg + 2, 0, n - 1)]
+    V3 {
+        x: catmull1(p0.x, p1.x, p2.x, p3.x, t),
+        y: catmull1(p0.y, p1.y, p2.y, p3.y, t),
+        z: catmull1(p0.z, p1.z, p2.z, p3.z, t),
+    }
+}
+
+@overflow(wrap)
+pub fn hash_u32(x: u32) -> u32 {
+    let a = (x ^ (x >> 16)) * 0x7feb352d
+    let b = (a ^ (a >> 15)) * 0x846ca68b
+    b ^ (b >> 16)
+}
+
+pub fn hash2d(ix: u64, iy: u64, seed: u32) -> f64 {
+    let xi = (ix & 0xffffffff).to_u32()
+    let yi = (iy & 0xffffffff).to_u32()
+    let h = hash_u32(hash_u32(xi ^ hash_u32(yi ^ seed)))
+    (h & 0x00ffffff).to_f64() / 16777215.0
+}
+
+pub fn vnoise2(x: f64, y: f64, period_x: u64, period_y: u64, seed: u32) -> f64 {
+    let ix = x.floor().to_i64()
+    let iy = y.floor().to_i64()
+    let fx = x - x.floor()
+    let fy = y - y.floor()
+    let ux = fx * fx * (3.0 - 2.0 * fx)
+    let uy = fy * fy * (3.0 - 2.0 * fy)
+    let px = period_x.to_i64()
+    let py = period_y.to_i64()
+    let x0 = wrap_i(ix, px)
+    let x1 = wrap_i(ix + 1, px)
+    let y0 = wrap_i(iy, py)
+    let y1 = wrap_i(iy + 1, py)
+    let a = hash2d(x0, y0, seed)
+    let b = hash2d(x1, y0, seed)
+    let c = hash2d(x0, y1, seed)
+    let d = hash2d(x1, y1, seed)
+    (a * (1.0 - ux) + b * ux) * (1.0 - uy) + (c * (1.0 - ux) + d * ux) * uy
+}

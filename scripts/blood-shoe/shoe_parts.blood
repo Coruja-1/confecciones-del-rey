@@ -1,0 +1,918 @@
+namespace blood_shoe
+
+pub const M_UPPER: u64 = 0
+pub const M_TOE_CAP: u64 = 1
+pub const M_HEEL: u64 = 2
+pub const M_EYESTAY: u64 = 3
+pub const M_LINING: u64 = 4
+pub const M_INSOLE: u64 = 5
+pub const M_TONGUE: u64 = 6
+pub const M_PULLTAB: u64 = 7
+pub const M_MIDSOLE: u64 = 8
+pub const M_WAVE: u64 = 9
+pub const M_FOXING: u64 = 10
+pub const M_OUTSOLE: u64 = 11
+pub const M_EYELET: u64 = 12
+pub const M_HOLE: u64 = 13
+pub const M_LACE: u64 = 14
+pub const M_TIP: u64 = 15
+pub const M_LIME: u64 = 16
+
+pub fn build_upper(t: Last) -> Part {
+    let m = mesh_new()
+    add_upper_half(mut m, t, 0.0, 0.5)
+    add_upper_half(mut m, t, 0.5, 1.0)
+    m_smooth_normals(mut m, true)
+    part1("Upper_Knit", move m, M_UPPER)
+}
+
+priv fn add_upper_half(mut m: MeshBuf, t: Last, u0: f64, u1: f64) {
+    let nu: u64 = 100
+    let nv: u64 = 36
+    let nx = nu + 1
+    let ny = nv + 1
+    let base = m.pos.len()
+    for j in 0..ny {
+        let v = j.to_f64() / nv.to_f64()
+        for i in 0..nx {
+            let u = u0 + (u1 - u0) * i.to_f64() / nu.to_f64()
+            let p = upper_pos(t, u, v)
+            let uv_x = if u <= 0.5 { 0.02 + 0.47 * (u / 0.5) } else { 0.53 + 0.45 * ((1.0 - u) / 0.5) }
+            let vg = 0.98 - 0.96 * v
+            m_add_vert(mut m, p, v2(uv_x, vg))
+        }
+    }
+    let um = 0.5 * (u0 + u1)
+    let hint = upper_nrm(t, um, 0.5)
+    m_emit_grid(mut m, base, nx, ny, hint)
+}
+
+priv fn patch_uv(t: Last, mode: u64, s: f64, tv: f64) -> V2 {
+    let q = 2.0 * s - 1.0
+    if mode == 1 {
+        let span = 0.128 * (0.88 + 0.12 * sstep(0.0, 0.75, tv))
+        let u = wrap_u(q * span)
+        let arc = (1.0 - q * q)
+        let shape = if arc > 0.0 { arc.pow(0.6) } else { 0.0 }
+        let v_top = 0.30 + (0.66 - 0.30) * shape
+        let v = tv * v_top
+        v2(u, v)
+    } else if mode == 2 {
+        let span = 0.118 * (0.86 + 0.14 * sstep(0.0, 0.75, tv))
+        let u = wrap_u(0.5 + q * span)
+        let arc = (1.0 - q * q)
+        let shape = if arc > 0.0 { arc.pow(0.6) } else { 0.0 }
+        let v_top = 0.44 + (0.70 - 0.44) * shape
+        let v = tv * v_top
+        v2(u, v)
+    } else {
+        let d_arc = s * 0.114
+        let u_arc = rim_u_at_arc(t, d_arc)
+        let v = 0.82 + (0.998 - 0.82) * tv
+        if mode == 3 { v2(u_arc, v) } else { v2(1.0 - u_arc, v) }
+    }
+}
+
+priv fn patch_offset(mode: u64, s: f64, tv: f64, offset: f64) -> f64 {
+    if mode == 3 || mode == 4 {
+        let q = 2.0 * s - 1.0
+        let end_fade = maxf(1.0 - q.pow(4.0), 0.0).pow(0.4)
+        let band_s = (tv * 3.141592653589793).sin()
+        return offset * (0.70 + 0.30 * maxf(band_s, 0.0).pow(0.35)) * (0.65 + 0.35 * end_fade)
+    }
+    offset
+}
+
+priv fn boundary_cells(nx: u64, ny: u64) -> Vec<u64> {
+    let cells: Vec<u64> = []
+    for ix in 0..nx {
+        cells.push(ix)
+    }
+    for iy in 1..ny {
+        cells.push(iy * nx + (nx - 1))
+    }
+    for k in 0..(nx - 1) {
+        let ix = nx - 2 - k
+        cells.push((ny - 1) * nx + ix)
+    }
+    for k in 0..(ny - 2) {
+        let iy = ny - 2 - k
+        cells.push(iy * nx)
+    }
+    cells
+}
+
+// Builds a closed thin shell (top layer + bottom layer + perimeter skirt) with shared indices.
+priv fn add_shell_grid(mut m: MeshBuf, top_pts: [V3], bot_pts: [V3], uvs: [V2], nx: u64, ny: u64, top_hint: V3, inner_center: V3) {
+    let n = nx * ny
+    let b0 = m.pos.len()
+    for i in 0..n {
+        m_add_vert(mut m, top_pts[i], uvs[i])
+    }
+    let b1 = b0 + n
+    for i in 0..n {
+        m_add_vert(mut m, bot_pts[i], uvs[i])
+    }
+
+    let top_flip = m_grid_flip(m, b0, nx, ny, top_hint)
+    m_emit_grid_idx(mut m, b0, nx, ny, top_flip)
+    m_emit_grid_idx(mut m, b1, nx, ny, !top_flip)
+
+    let perim = boundary_cells(nx, ny)
+    let c0 = perim[0]
+    let c1 = perim[1]
+    let ta0 = m.pos[b0 + c0]
+    let tb0 = m.pos[b0 + c1]
+    let ba0 = m.pos[b1 + c0]
+    let ns = vcross(vsub(tb0, ta0), vsub(ba0, ta0))
+    let out_h = vsub(ta0, inner_center)
+    let skirt_flip = vdot(ns, out_h) < 0.0
+
+    for i in 0..perim.len() {
+        let ca = perim[i]
+        let cb = perim[(i + 1) % perim.len()]
+        m_emit_index_quad(mut m, b0 + ca, b0 + cb, b1 + cb, b1 + ca, skirt_flip)
+    }
+}
+
+pub fn build_toe_cap(t: Last) -> Part {
+    let m = mesh_new()
+    let nu: u64 = 64
+    let nv: u64 = 24
+    let nx = nu + 1
+    let ny = nv + 1
+    let tops: Vec<V3> = []
+    let bots: Vec<V3> = []
+    let uvs: Vec<V2> = []
+    for iy in 0..ny {
+        let tv = iy.to_f64() / nv.to_f64()
+        for ix in 0..nx {
+            let s = ix.to_f64() / nu.to_f64()
+            let uv = patch_uv(t, 1, s, tv)
+            let p = upper_pos(t, uv.x, uv.y)
+            let n = upper_nrm(t, uv.x, uv.y)
+            tops.push(vadd(p, vscale(n, patch_offset(1, s, tv, 0.0011))))
+            bots.push(vadd(p, vscale(n, 0.00005)))
+            uvs.push(v2(s * 3.0, tv * 1.5))
+        }
+    }
+    let hint = upper_nrm(t, 0.0, 0.35)
+    let pc = upper_pos(t, 0.0, 0.32)
+    add_shell_grid(mut m, tops, bots, uvs, nx, ny, hint, pc)
+    m_smooth_normals(mut m, false)
+    part1("Toe_Cap", move m, M_TOE_CAP)
+}
+
+pub fn build_heel_counter(t: Last) -> Part {
+    let m = mesh_new()
+    let nu: u64 = 56
+    let nv: u64 = 24
+    let nx = nu + 1
+    let ny = nv + 1
+    let tops: Vec<V3> = []
+    let bots: Vec<V3> = []
+    let uvs: Vec<V2> = []
+    for iy in 0..ny {
+        let tv = iy.to_f64() / nv.to_f64()
+        for ix in 0..nx {
+            let s = ix.to_f64() / nu.to_f64()
+            let uv = patch_uv(t, 2, s, tv)
+            let p = upper_pos(t, uv.x, uv.y)
+            let n = upper_nrm(t, uv.x, uv.y)
+            tops.push(vadd(p, vscale(n, patch_offset(2, s, tv, 0.0011))))
+            bots.push(vadd(p, vscale(n, 0.00005)))
+            uvs.push(v2(s * 3.0, tv * 1.5))
+        }
+    }
+    let hint = upper_nrm(t, 0.5, 0.35)
+    let pc = upper_pos(t, 0.5, 0.32)
+    add_shell_grid(mut m, tops, bots, uvs, nx, ny, hint, pc)
+    m_smooth_normals(mut m, false)
+    part1("Heel_Counter", move m, M_HEEL)
+}
+
+pub fn build_eyestay_rim(t: Last) -> Part {
+    let m = mesh_new()
+    let modes: [u64] = [3, 4]
+    for mode in modes {
+        let nu: u64 = 56
+        let nv: u64 = 10
+        let nx = nu + 1
+        let ny = nv + 1
+        let tops: Vec<V3> = []
+        let bots: Vec<V3> = []
+        let uvs: Vec<V2> = []
+        for iy in 0..ny {
+            let tv = iy.to_f64() / nv.to_f64()
+            for ix in 0..nx {
+                let s = ix.to_f64() / nu.to_f64()
+                let uv = patch_uv(t, mode, s, tv)
+                let p = upper_pos(t, uv.x, uv.y)
+                let n = upper_nrm(t, uv.x, uv.y)
+                tops.push(vadd(p, vscale(n, patch_offset(mode, s, tv, 0.0009))))
+                bots.push(vadd(p, vscale(n, 0.00005)))
+                uvs.push(v2(s * 3.0, tv))
+            }
+        }
+        let um = patch_uv(t, mode, 0.5, 0.5).x
+        let hint = upper_nrm(t, um, 0.9)
+        let pc = upper_pos(t, um, 0.9)
+        add_shell_grid(mut m, tops, bots, uvs, nx, ny, hint, pc)
+    }
+    m_smooth_normals(mut m, false)
+    part1("Eyestay_Rim", move m, M_EYESTAY)
+}
+
+pub fn build_collar_lining(t: Last) -> Part {
+    let m = mesh_new()
+    let u_l0 = rim_u_at_arc(t, 0.068)
+    let u_l1 = 1.0 - u_l0
+    let nu: u64 = 120
+    let nprof: u64 = 20
+    let nx = nu + 1
+    let ny = nprof + 1
+    let base = m.pos.len()
+    for j in 0..ny {
+        let tv = j.to_f64() / nprof.to_f64()
+        for i in 0..nx {
+            let u = u_l0 + (u_l1 - u_l0) * i.to_f64() / nu.to_f64()
+            let pr = upper_pos(t, u, 1.0)
+            let radial_x = pr.x
+            let radial_z = pr.z - AXIS_Z
+            let rl = (radial_x * radial_x + radial_z * radial_z).sqrt()
+            let ux = if rl > 1e-6 { -radial_x / rl } else { 1.0 }
+            let uz = if rl > 1e-6 { -radial_z / rl } else { 0.0 }
+            let yb_floor = sole_top_height(pr.z) + 0.0018
+            let q0 = v3(pr.x + ux * 0.006, yb_floor, pr.z + uz * 0.006)
+            let q1 = v3(pr.x + ux * 0.0045, 0.5 * (pr.y + yb_floor), pr.z + uz * 0.0045)
+            let q2 = v3(pr.x + ux * 0.0022, pr.y - 0.0025, pr.z + uz * 0.0022)
+            let q3 = v3(pr.x + ux * 0.0010, pr.y + 0.0008, pr.z + uz * 0.0010)
+            let q4 = v3(pr.x - ux * 0.0004, pr.y + 0.0008, pr.z - uz * 0.0004)
+            let ps = upper_pos(t, u, 0.98)
+            let ns = upper_nrm(t, u, 0.98)
+            let q5 = vadd(ps, vscale(ns, 0.0004))
+            let cps: [V3] = [q0, q1, q2, q3, q4, q5]
+            let p = catmull3_open(cps, tv)
+            m_add_vert(mut m, p, v2(i.to_f64() / nu.to_f64() * 6.0, tv))
+        }
+    }
+    m_emit_grid(mut m, base, nx, ny, v3(0.0, 0.0, 1.0))
+
+    let u_c0 = rim_u_at_arc(t, 0.075)
+    let u_c1 = 1.0 - u_c0
+    let path: Vec<V3> = []
+    let n_path: u64 = 120
+    for i in 0..n_path {
+        let u = u_c0 + (u_c1 - u_c0) * i.to_f64() / (n_path - 1).to_f64()
+        let pr = upper_pos(t, u, 1.0)
+        let radial_x = pr.x
+        let radial_z = pr.z - AXIS_Z
+        let rl = maxf((radial_x * radial_x + radial_z * radial_z).sqrt(), 1e-6)
+        let ux = -radial_x / rl
+        let uz = -radial_z / rl
+        path.push(v3(pr.x + ux * 0.0020, pr.y - 0.0004, pr.z + uz * 0.0020))
+    }
+    m_tube_along(mut m, path, 0.0019, 0.9, 10, true, 50.0)
+    m_smooth_normals(mut m, true)
+    part1("Collar_Lining", move m, M_LINING)
+}
+
+pub fn build_insole(t: Last) -> Part {
+    let m = mesh_new()
+    let nu: u64 = 96
+    let nr: u64 = 10
+    let nx = nu + 1
+    let ny = nr + 1
+    let base = m.pos.len()
+    for j in 0..ny {
+        let s_rad = 1.0 - 0.94 * j.to_f64() / nr.to_f64()
+        for i in 0..nx {
+            let u = i.to_f64() / nu.to_f64()
+            let pb = upper_pos(t, u, 0.02)
+            let x = pb.x * s_rad * 0.95
+            let z = AXIS_Z + (pb.z - AXIS_Z) * s_rad * 0.95
+            let y = sole_top_height(z) + 0.0016
+            m_add_vert(mut m, v3(x, y, z), v2(x * 20.0, z * 20.0))
+        }
+    }
+    m_emit_grid(mut m, base, nx, ny, v3(0.0, 1.0, 0.0))
+    let inner_start = base + nr * nx
+    let ic = m_add_vert(mut m, v3(0.0, sole_top_height(AXIS_Z) + 0.0016, AXIS_Z), v2(0.5, 0.5))
+    let pc0 = m.pos[ic]
+    for i in 0..nu {
+        let p1 = m.pos[inner_start + i + 1]
+        let p2 = m.pos[inner_start + i]
+        m_tri_oriented(mut m, pc0, p1, p2, v3(0.0, 1.0, 0.0), v2(0.5, 0.5), v2(0.5, 0.5), v2(0.5, 0.5))
+    }
+    m_smooth_normals(mut m, true)
+    part1("Insole_Base", move m, M_INSOLE)
+}
+
+priv fn rim_pt_for_d(t: Last, d: f64) -> V3 {
+    upper_pos(t, rim_u_at_arc(t, d), 1.0)
+}
+
+priv fn d_for_z(t: Last, z_target: f64, lo: f64, hi: f64, it: u64) -> f64 {
+    if it >= 18 {
+        return 0.5 * (lo + hi)
+    }
+    let m = 0.5 * (lo + hi)
+    let pz = rim_pt_for_d(t, m).z
+    if pz > z_target {
+        d_for_z(t, z_target, m, hi, it + 1)
+    } else {
+        d_for_z(t, z_target, lo, m, it + 1)
+    }
+}
+
+// Tongue follows the throat opening with strictly linear z per row (no row bunching or folding).
+priv fn tongue_pt(t: Last, s: f64, tv: f64, off: f64) -> V3 {
+    let tx = 2.0 * s - 1.0
+    let z_row = 0.0295 + (-0.0755 - 0.0295) * tv
+    let d = d_for_z(t, z_row, 0.0, 0.125, 0)
+    let pr = rim_pt_for_d(t, d)
+    let xr = pr.x
+    let y_rim = pr.y
+    let w_t = (xr + 0.0045) * (1.0 - 0.14 * sstep(0.84, 1.0, tv))
+    let x_local = tx * w_t
+    let edge_drop = 0.0095 * sstep(0.55 * xr, w_t, x_local.abs())
+    let y_base = y_rim - 0.0034 + 0.0012 * (1.0 - tx * tx)
+    let corner_pull = 0.007 * tx * tx * sstep(0.72, 1.0, tv)
+    let x = x_local
+    let y = y_base - edge_drop
+    let z = z_row - corner_pull
+    v3(x, y + off, z)
+}
+
+pub fn build_tongue(t: Last) -> Part {
+    let m_front = mesh_new()
+    let m_back = mesh_new()
+    let nu: u64 = 32
+    let nv: u64 = 48
+    let nx = nu + 1
+    let ny = nv + 1
+    let f_tops: Vec<V3> = []
+    let f_bots: Vec<V3> = []
+    let f_uvs: Vec<V2> = []
+    let b_tops: Vec<V3> = []
+    let b_bots: Vec<V3> = []
+    let b_uvs: Vec<V2> = []
+    for j in 0..ny {
+        let tv = j.to_f64() / nv.to_f64()
+        for i in 0..nx {
+            let s = i.to_f64() / nu.to_f64()
+            let base_p = tongue_pt(t, s, tv, 0.0)
+            f_tops.push(v3(base_p.x, base_p.y + 0.0016, base_p.z))
+            f_bots.push(v3(base_p.x, base_p.y - 0.0004, base_p.z))
+            f_uvs.push(v2(s, tv * 1.4))
+            b_tops.push(v3(base_p.x, base_p.y - 0.0004, base_p.z))
+            b_bots.push(v3(base_p.x, base_p.y - 0.0018, base_p.z))
+            b_uvs.push(v2(s, tv))
+        }
+    }
+    add_shell_grid(mut m_front, f_tops, f_bots, f_uvs, nx, ny, v3(0.0, 1.0, 0.0), v3(0.0, 0.08, -0.02))
+    add_shell_grid(mut m_back, b_tops, b_bots, b_uvs, nx, ny, v3(0.0, 1.0, 0.0), v3(0.0, 0.08, -0.02))
+    m_smooth_normals(mut m_front, false)
+    m_smooth_normals(mut m_back, false)
+    part2("Tongue", move m_front, M_TONGUE, move m_back, M_LINING)
+}
+
+priv fn add_ribbon(mut m: MeshBuf, pts: [V3], width: f64, thick: f64) {
+    let np = pts.len()
+    if np < 2 {
+        return
+    }
+    let base = m.pos.len()
+    let arcs: Vec<f64> = []
+    arcs.push(0.0)
+    for i in 1..np {
+        arcs.push(arcs[arcs.len() - 1] + vdist(pts[i], pts[i - 1]))
+    }
+    let total_a = maxf(arcs[np - 1], 1e-9)
+    for i in 0..np {
+        let t_vec = if i == 0 {
+            vsub(pts[1], pts[0])
+        } else if i == np - 1 {
+            vsub(pts[np - 1], pts[np - 2])
+        } else {
+            vsub(pts[i + 1], pts[i - 1])
+        }
+        let t = vnorm(t_vec)
+        let axis_x = v3(1.0, 0.0, 0.0)
+        let nn = vnorm(vcross(t, axis_x))
+        let hw = width * 0.5
+        let ht = thick * 0.5
+        let vf = arcs[i] / total_a
+        let c0 = vadd(pts[i], vadd(vscale(axis_x, hw), vscale(nn, ht)))
+        let c1 = vadd(pts[i], vadd(vscale(axis_x, -hw), vscale(nn, ht)))
+        let c2 = vadd(pts[i], vadd(vscale(axis_x, -hw), vscale(nn, -ht)))
+        let c3 = vadd(pts[i], vadd(vscale(axis_x, hw), vscale(nn, -ht)))
+        m_add_vert(mut m, c0, v2(1.0, vf))
+        m_add_vert(mut m, c1, v2(0.0, vf))
+        m_add_vert(mut m, c2, v2(0.0, vf))
+        m_add_vert(mut m, c3, v2(1.0, vf))
+    }
+    for i in 0..(np - 1) {
+        for k in 0..4 {
+            let kn = (k + 1) % 4
+            let a = m.pos[base + i * 4 + k]
+            let b = m.pos[base + i * 4 + kn]
+            let c = m.pos[base + (i + 1) * 4 + kn]
+            let d = m.pos[base + (i + 1) * 4 + k]
+            let out_h = vsub(vadd(a, b), vadd(c, d))
+            let horiz = v3(out_h.x, 0.0, out_h.z)
+            let _ = horiz
+            let mid_ring = vscale(vadd(vadd(a, b), vadd(c, d)), 0.25)
+            let spine_mid = vscale(vadd(pts[i], pts[i + 1]), 0.5)
+            m_quad_oriented(mut m, a, b, c, d, vsub(mid_ring, spine_mid), v2(1.0, 1.0))
+        }
+    }
+    for k in 0..4 {
+        let kn = (k + 1) % 4
+        let ps_a = m.pos[base + k]
+        let ps_b = m.pos[base + kn]
+        let pc_s = vscale(vadd(m.pos[base], m.pos[base + 2]), 0.5)
+        m_tri_oriented(mut m, pc_s, ps_a, ps_b, vsub(pts[0], pts[1]), v2(0.0, 0.0), v2(1.0, 0.0), v2(0.0, 1.0))
+        let pe_a = m.pos[base + (np - 1) * 4 + kn]
+        let pe_b = m.pos[base + (np - 1) * 4 + k]
+        let pc_e = vscale(vadd(m.pos[base + (np - 1) * 4], m.pos[base + (np - 1) * 4 + 2]), 0.5)
+        m_tri_oriented(mut m, pc_e, pe_a, pe_b, vsub(pts[np - 1], pts[np - 2]), v2(0.0, 0.0), v2(1.0, 0.0), v2(0.0, 1.0))
+    }
+}
+
+pub fn build_pull_tab(t: Last) -> Part {
+    let m = mesh_new()
+    let p0 = vadd(upper_pos(t, 0.5, 0.58), vscale(upper_nrm(t, 0.5, 0.58), 0.0016))
+    let p1 = vadd(upper_pos(t, 0.5, 0.80), vscale(upper_nrm(t, 0.5, 0.80), 0.0018))
+    let pr = upper_pos(t, 0.5, 1.0)
+    let p2 = vadd(pr, v3(0.0, 0.0055, -0.0025))
+    let p3 = vadd(pr, v3(0.0, 0.004, 0.010))
+    let ps = upper_pos(t, 0.5, 0.95)
+    let p4 = vadd(ps, v3(0.0, -0.010, 0.011))
+    let ctrl: [V3] = [p0, p1, p2, p3, p4]
+    let path: Vec<V3> = []
+    for i in 0..40 {
+        path.push(catmull3_open(ctrl, i.to_f64() / 39.0))
+    }
+    add_ribbon(mut m, path, 0.0105, 0.0016)
+    m_smooth_normals(mut m, false)
+    part1("Pull_Tab", move m, M_PULLTAB)
+}
+
+priv fn spow(v: f64, p: f64) -> f64 {
+    let a = v.abs().pow(p)
+    if v < 0.0 { -a } else { a }
+}
+
+priv fn sole_profile_xy(u: f64) -> V2 {
+    let theta = TAU_F * (u - u.floor())
+    let sn = theta.sin()
+    let cs = -theta.cos()
+    let fx = spow(sn, 0.38)
+    let yf = 0.5 + 0.5 * spow(cs, 0.78)
+    v2(fx, yf)
+}
+
+priv fn band_ylos(kind: u64, z: f64) -> f64 {
+    let g = ground_y(z)
+    if kind == 0 {
+        return g + 0.0070
+    }
+    if kind == 1 {
+        return g + 0.0044
+    }
+    g + 0.0038
+}
+
+priv fn band_yhis(kind: u64, z: f64) -> f64 {
+    if kind == 0 {
+        return sole_top_height(z)
+    }
+    let g = ground_y(z)
+    if kind == 1 {
+        return g + 0.0072
+    }
+    g + 0.0052
+}
+
+priv fn sole_point_at(z: f64, up: f64, kind: u64) -> V3 {
+    let p = sole_profile_xy(up)
+    let ylo = band_ylos(kind, z)
+    let yhi = band_yhis(kind, z)
+    let y = ylo + (yhi - ylo) * p.y
+    let bscale = if kind == 1 { 1.005 } else if kind == 2 { 0.988 } else { 1.0 }
+    let fx_scale = if p.x > 0.0 { 1.02 } else if p.x < 0.0 { 1.02 } else { 1.0 }
+    let x = p.x * midsole_ref_w(z) * bscale * fx_scale
+    v3(x, y, z)
+}
+
+priv fn m_emit_loft_side(mut m: MeshBuf, base: u64, nx: u64, ny: u64, side_col: u64) {
+    let ym = ny / 2
+    let a = m.pos[base + ym * nx + side_col]
+    let b = m.pos[base + ym * nx + (side_col + 1)]
+    let c = m.pos[base + (ym + 1) * nx + side_col]
+    let n = vcross(vsub(b, a), vsub(c, a))
+    let flip = n.x < 0.0
+    for y in 0..(ny - 1) {
+        for x in 0..(nx - 1) {
+            let i0 = base + y * nx + x
+            let i1 = i0 + 1
+            let i2 = i0 + nx
+            let i3 = i2 + 1
+            if flip {
+                m_add_quad(mut m, i0, i2, i3, i1)
+            } else {
+                m_add_quad(mut m, i0, i1, i3, i2)
+            }
+        }
+    }
+}
+
+priv fn build_sole_band_mesh(kind: u64, u_mode: u64) -> MeshBuf {
+    let nz: u64 = 128
+    let nk: u64 = 56
+    let nx = nk + 1
+    let ny = nz + 1
+    let z_lo = Z_HEEL + 0.0009
+    let z_hi = Z_TOE - 0.0009
+    let m = mesh_new()
+    let base = m.pos.len()
+    for iz in 0..ny {
+        let z = z_lo + (z_hi - z_lo) * iz.to_f64() / nz.to_f64()
+        for ik in 0..nx {
+            let up = ik.to_f64() / nk.to_f64()
+            let p = sole_point_at(z, up, kind)
+            let ylo = band_ylos(kind, z)
+            let yhi = band_yhis(kind, z)
+            let fy = (p.y - ylo) / maxf(yhi - ylo, 1e-6)
+            let uv = if u_mode == 0 { v2((z - Z_HEEL) / (Z_TOE - Z_HEEL), 1.0 - fy) } else { v2(z * 25.0, p.y * 25.0) }
+            m_add_vert(mut m, p, uv)
+        }
+    }
+    m_emit_loft_side(mut m, base, nx, ny, nk / 4)
+    for end_k in 0..2 {
+        let row = if end_k == 0 { 0 } else { ny - 1 }
+        let rbase = base + row * nx
+        let z = z_lo + (z_hi - z_lo) * row.to_f64() / nz.to_f64()
+        let yc = 0.5 * (band_ylos(kind, z) + band_yhis(kind, z))
+        let c_idx = m_add_vert(mut m, v3(0.0, yc, z), v2(0.5, 0.5))
+        let hint = if end_k == 0 { v3(0.0, 0.0, -1.0) } else { v3(0.0, 0.0, 1.0) }
+        for k in 0..nk {
+            let cp = m.pos[c_idx]
+            let pk = m.pos[rbase + k]
+            let pk1 = m.pos[rbase + k + 1]
+            m_tri_oriented(mut m, cp, pk, pk1, hint, v2(0.5, 0.5), v2(0.5, 0.5), v2(0.5, 0.5))
+        }
+    }
+    m
+}
+
+pub fn build_soles() -> Vec<Part> {
+    let parts: Vec<Part> = []
+    let m_mid = build_sole_band_mesh(0, 0)
+    m_smooth_normals(mut m_mid, true)
+    parts.push(part1("Midsole", move m_mid, M_MIDSOLE))
+
+    let m_fox = build_sole_band_mesh(1, 1)
+    m_smooth_normals(mut m_fox, true)
+    parts.push(part1("Foxing_Rim", move m_fox, M_FOXING))
+
+    let m_out = build_sole_band_mesh(2, 1)
+    m_smooth_normals(mut m_out, true)
+    parts.push(part1("Outsole_Base", move m_out, M_OUTSOLE))
+    parts
+}
+
+priv fn search_right(z: f64, y: f64, kind: u64, i: u64, n: u64, bx: f64, bd: f64) -> f64 {
+    if i > n {
+        return bx
+    }
+    let up = 0.5 * i.to_f64() / n.to_f64()
+    let p = sole_point_at(z, up, kind)
+    let d = (p.y - y).abs()
+    if d < bd {
+        search_right(z, y, kind, i + 1, n, p.x, d)
+    } else {
+        search_right(z, y, kind, i + 1, n, bx, bd)
+    }
+}
+
+priv fn sole_right_x_at_y(z: f64, y: f64, kind: u64) -> f64 {
+    search_right(z, y, kind, 0, 120, 0.0, 1e9)
+}
+
+pub fn build_midsole_wave() -> Part {
+    let m = mesh_new()
+    let sides: [f64] = [1.0, -1.0]
+    for s in sides {
+        let path: Vec<V3> = []
+        for i in 0..52 {
+            let z = -0.114 + 0.218 * i.to_f64() / 51.0
+            let ylo = band_ylos(0, z)
+            let yhi = band_yhis(0, z)
+            let wf = 0.54 + 0.05 * (z * 28.0).sin()
+            let yw = ylo + (yhi - ylo) * wf
+            let xw = sole_right_x_at_y(z, yw, 0) - 0.0004
+            path.push(v3(s * xw, yw, z))
+        }
+        m_tube_along(mut m, path, 0.0011, 1.0, 8, true, 20.0)
+    }
+    m_smooth_normals(mut m, true)
+    part1("Midsole_Wave_Ridge", move m, M_WAVE)
+}
+
+priv fn add_lug_fit(mut m: MeshBuf, side: f64, col_frac: f64, z: f64, hx_frac: f64, hz: f64, yaw_side: f64, lift: f64) {
+    let w = footprint_w(z)
+    let cx = side * col_frac * w
+    let yaw = side * yaw_side
+    let room = maxf(0.90 * w - cx.abs() - hz * yaw.sin().abs(), 0.002)
+    let hx = minf(hx_frac * w, room / maxf(yaw.cos(), 0.2))
+    m_lug(mut m, cx, z, maxf(hx, 0.0014), hz, lift, yaw, 0.0009)
+}
+
+pub fn build_outsole_tread() -> Part {
+    let m = mesh_new()
+    let sides: [f64] = [-1.0, 1.0]
+    for r in 0..7 {
+        let z = -0.120 + r.to_f64() * 0.0105
+        for s in sides {
+            add_lug_fit(mut m, s, 0.52, z, 0.38, 0.0044, 0.25, 0.0072)
+        }
+    }
+    for r in 0..5 {
+        let z = -0.054 + r.to_f64() * 0.0100
+        for s in sides {
+            add_lug_fit(mut m, s, 0.70, z, 0.20, 0.0040, -0.12, 0.0066)
+        }
+    }
+    for r in 0..7 {
+        let z = -0.002 + r.to_f64() * 0.0150
+        for s in sides {
+            add_lug_fit(mut m, s, 0.56, z, 0.30, 0.0058, -0.32, 0.0074)
+        }
+        let w = footprint_w(z)
+        m_lug(mut m, 0.0, z, 0.13 * w, 0.0054, 0.0070, 0.0, 0.0009)
+    }
+    for r in 0..4 {
+        let z = 0.103 + r.to_f64() * 0.0088
+        for s in sides {
+            add_lug_fit(mut m, s, 0.46, z, 0.36, 0.0040, 0.38, 0.0070)
+        }
+    }
+    let y0 = ground_y(-0.032)
+    m_oval_ring(mut m, 0.0, -0.032, 0.0115, 0.0195, 0.0078, 0.0158, y0 + 0.0014, y0 + 0.0054, 32)
+    m_oval_disc(mut m, 0.0, -0.032, 0.0077, 0.0157, y0 + 0.0032, 32)
+    m_smooth_normals(mut m, false)
+    part1("Outsole_Tread", move m, M_OUTSOLE)
+}
+
+pub fn build_piping(t: Last) -> Part {
+    let m = mesh_new()
+    let u_c0 = rim_u_at_arc(t, 0.075)
+    let u_c1 = 1.0 - u_c0
+    let cpath: Vec<V3> = []
+    for i in 0..120 {
+        let u = u_c0 + (u_c1 - u_c0) * i.to_f64() / 119.0
+        let pr = upper_pos(t, u, 1.0)
+        let nr = upper_nrm(t, u, 1.0)
+        cpath.push(vadd(pr, vscale(nr, 0.0002)))
+    }
+    m_tube_along(mut m, cpath, 0.00072, 1.0, 8, true, 10.0)
+
+    // Closed loop hugging the midsole shoulder: side rails + smooth parametric tip bridges, no hairpins
+    let loop_pts: Vec<V3> = []
+    let z_h0 = Z_HEEL + 0.007
+    let z_t0 = Z_TOE - 0.007
+    let n_rail: u64 = 64
+    // +X side heel -> toe
+    for i in 0..n_rail {
+        let z = z_h0 + (z_t0 - z_h0) * i.to_f64() / (n_rail - 1).to_f64()
+        loop_pts.push(mid_shoulder_pt(z, 1.0))
+    }
+    // Toe bridge +X -> -X through front tip on surface (smooth cosine x)
+    let z_t_apex = Z_TOE - 0.0012
+    for k in 1..16 {
+        let bt = 3.141592653589793 * k.to_f64() / 16.0
+        let z = z_t0 + (z_t_apex - z_t0) * bt.sin()
+        loop_pts.push(mid_bridge_pt(z, bt.cos()))
+    }
+    // -X side toe -> heel
+    for i in 0..n_rail {
+        let z = z_t0 - (z_t0 - z_h0) * i.to_f64() / (n_rail - 1).to_f64()
+        loop_pts.push(mid_shoulder_pt(z, -1.0))
+    }
+    // Heel bridge -X -> +X through heel tip on surface
+    let z_h_apex = Z_HEEL + 0.0012
+    for k in 1..16 {
+        let bt = 3.141592653589793 * k.to_f64() / 16.0
+        let z = z_h0 - (z_h0 - z_h_apex) * bt.sin()
+        loop_pts.push(mid_bridge_pt(z, 0.0 - bt.cos()))
+    }
+    m_tube_closed_loop(mut m, loop_pts, 0.00068, 8)
+    m_smooth_normals(mut m, true)
+    part1("Accent_Piping", move m, M_LIME)
+}
+
+priv fn mid_shoulder_pt(z: f64, side: f64) -> V3 {
+    mid_bridge_pt(z, side)
+}
+
+priv fn mid_bridge_pt(z: f64, cfactor: f64) -> V3 {
+    let ylo = band_ylos(0, z)
+    let yhi = band_yhis(0, z)
+    let ys = ylo + 0.84 * (yhi - ylo)
+    let x = maxf(sole_right_x_at_y(z, ys, 0) - 0.0001, 0.0004)
+    v3(cfactor * x, ys, z)
+}
+
+priv fn add_flat_lace(mut m: MeshBuf, pts: [V3], half_w: f64, half_th: f64, caps: bool) {
+    let np = pts.len()
+    if np < 2 {
+        return
+    }
+    let base = m.pos.len()
+    let arcs: Vec<f64> = []
+    arcs.push(0.0)
+    for i in 1..np {
+        arcs.push(arcs[arcs.len() - 1] + vdist(pts[i], pts[i - 1]))
+    }
+    let radial: u64 = 8
+    let up_ref = v3(0.0, 1.0, 0.0)
+    for i_ring in 0..np {
+        let t_vec = if i_ring == 0 {
+            vsub(pts[1], pts[0])
+        } else if i_ring == np - 1 {
+            vsub(pts[np - 1], pts[np - 2])
+        } else {
+            vsub(pts[i_ring + 1], pts[i_ring - 1])
+        }
+        let t = vnorm(t_vec)
+        let b_raw = vcross(t, up_ref)
+        let b = if vlen(b_raw) > 1e-5 { vnorm(b_raw) } else { v3(1.0, 0.0, 0.0) }
+        let nn = vnorm(vcross(b, t))
+        for k in 0..(radial + 1) {
+            let kk = if k == radial { 0 } else { k }
+            let ang = TAU_F * kk.to_f64() / radial.to_f64()
+            let off = vadd(vscale(b, ang.cos() * half_w), vscale(nn, ang.sin() * half_th))
+            m_add_vert(mut m, vadd(pts[i_ring], off), v2(kk.to_f64() / radial.to_f64(), arcs[i_ring] * 85.0))
+        }
+    }
+    let cols = radial + 1
+    for r_i in 0..(np - 1) {
+        for k in 0..radial {
+            let a = base + r_i * cols + k
+            let b0 = a + 1
+            let c0 = base + (r_i + 1) * cols + k
+            let d0 = c0 + 1
+            m_add_quad(mut m, a, c0, d0, b0)
+        }
+    }
+    if caps {
+        let c_start = m_add_vert(mut m, pts[0], v2(0.5, 0.0))
+        let c_end = m_add_vert(mut m, pts[np - 1], v2(0.5, 1.0))
+        for k in 0..radial {
+            m_add_tri(mut m, c_start, base + k, base + k + 1)
+            let end_base = base + (np - 1) * cols
+            m_add_tri(mut m, c_end, end_base + k + 1, end_base + k)
+        }
+    }
+}
+
+priv fn add_lace_curve(mut m: MeshBuf, a: V3, b: V3, lift: f64) {
+    let d = vsub(b, a)
+    let p1 = vadd(a, vadd(vscale(d, 0.24), v3(0.0, lift, 0.0)))
+    let p2 = vadd(b, vadd(vscale(d, -0.24), v3(0.0, lift, 0.0)))
+    let pts: Vec<V3> = []
+    for i in 0..34 {
+        pts.push(bezier3(a, p1, p2, b, i.to_f64() / 33.0))
+    }
+    add_flat_lace(mut m, pts, 0.0018, 0.00095, true)
+}
+
+pub struct EyeletLayout {
+    pub ep: Vec<V3>,
+    pub em: Vec<V3>,
+    pub np: Vec<V3>,
+    pub nm: Vec<V3>,
+}
+
+pub fn eyelet_layout(t: Last) -> EyeletLayout {
+    let ep: Vec<V3> = []
+    let em: Vec<V3> = []
+    let np: Vec<V3> = []
+    let nm: Vec<V3> = []
+    for k in 0..6 {
+        let d_k = 0.026 + k.to_f64() * 0.0162
+        let u = rim_u_at_arc(t, d_k)
+        let um = 1.0 - u
+        let n_plus = upper_nrm(t, u, 0.895)
+        let n_minus = upper_nrm(t, um, 0.895)
+        let s_plus = upper_pos(t, u, 0.895)
+        let s_minus = upper_pos(t, um, 0.895)
+        ep.push(vadd(s_plus, vscale(n_plus, 0.0016)))
+        np.push(n_plus)
+        em.push(vadd(s_minus, vscale(n_minus, 0.0016)))
+        nm.push(n_minus)
+    }
+    EyeletLayout { ep, em, np, nm }
+}
+
+pub fn build_eyelets(e: EyeletLayout) -> Part {
+    let m_met = mesh_new()
+    let m_drk = mesh_new()
+    for k in 0..6 {
+        m_torus(mut m_met, e.ep[k], e.np[k], 0.0032, 0.00095, 24, 10)
+        m_torus(mut m_met, e.em[k], e.nm[k], 0.0032, 0.00095, 24, 10)
+        m_disc(mut m_drk, vsub(e.ep[k], vscale(e.np[k], 0.0005)), e.np[k], 0.0024, 18)
+        m_disc(mut m_drk, vsub(e.em[k], vscale(e.nm[k], 0.0005)), e.nm[k], 0.0024, 18)
+    }
+    m_smooth_normals(mut m_met, true)
+    m_smooth_normals(mut m_drk, false)
+    part2("Eyelets", move m_met, M_EYELET, move m_drk, M_HOLE)
+}
+
+pub fn build_laces(e: EyeletLayout) -> Vec<Part> {
+    let parts: Vec<Part> = []
+    let m_lace = mesh_new()
+    let m_tip = mesh_new()
+
+    let tl = last_build()
+    add_lace_curve(mut m_lace, e.ep[0], e.em[0], 0.0038)
+    for k in 0..5 {
+        add_lace_curve(mut m_lace, e.ep[k], e.em[k + 1], 0.0038)
+        add_lace_curve(mut m_lace, e.em[k], e.ep[k + 1], 0.0068)
+    }
+
+    let tk = tongue_pt(tl, 0.5, 0.92, 0.0016)
+    let kc = vadd(tk, v3(0.0, 0.0032, 0.0))
+    add_lace_curve(mut m_lace, e.ep[5], vadd(kc, v3(0.0028, 0.0, 0.0)), 0.0050)
+    add_lace_curve(mut m_lace, e.em[5], vadd(kc, v3(-0.0028, 0.0, 0.0)), 0.0050)
+
+    let sides: [f64] = [1.0, -1.0]
+    for s in sides {
+        let yaw = s * 1.05
+        let cy = yaw.cos()
+        let sy = yaw.sin()
+        let dir_side = v3(cy, 0.0, sy)
+        let dir_main = v3(sy, 0.0, -cy)
+        let loop_pts: Vec<V3> = []
+        for i in 0..33 {
+            let ang = TAU_F * i.to_f64() / 32.0
+            let p_lat = vscale(dir_side, 0.0105 * ang.sin())
+            let p_lon = vscale(dir_main, 0.0062 * (1.0 - ang.cos()))
+            let wave = v3(0.0, 0.0016 + 0.0006 * (2.0 * ang).sin(), 0.0)
+            loop_pts.push(vadd(kc, vadd(vadd(p_lat, p_lon), wave)))
+        }
+        add_flat_lace(mut m_lace, loop_pts, 0.0018, 0.00095, false)
+
+        let c0 = vadd(kc, v3(s * 0.002, 0.0012, 0.002))
+        let c1 = tongue_pt(tl, 0.5 + s * 0.10, 0.86, 0.0045)
+        let c2 = tongue_pt(tl, 0.5 + s * 0.18, 0.78, 0.0042)
+        let c3 = tongue_pt(tl, 0.5 + s * 0.22, 0.70, 0.0040)
+        let cps: [V3] = [c0, c1, c2, c3]
+        let epath: Vec<V3> = []
+        for i in 0..24 {
+            epath.push(catmull3_open(cps, i.to_f64() / 23.0))
+        }
+        add_flat_lace(mut m_lace, epath, 0.0018, 0.00095, true)
+        let a0 = epath[20]
+        let a1 = epath[22]
+        let a2 = vadd(epath[23], vscale(vsub(epath[23], epath[20]), 0.7))
+        m_tube_along(mut m_tip, [a0, a1, a2], 0.00135, 1.0, 10, true, 50.0)
+    }
+
+    m_torus(mut m_lace, kc, v3(0.0, 1.0, 0.0), 0.0028, 0.0020, 16, 10)
+    m_smooth_normals(mut m_lace, true)
+    m_smooth_normals(mut m_tip, true)
+
+    parts.push(part1("Laces_Curve", move m_lace, M_LACE))
+    parts.push(part1("Lace_Tips", move m_tip, M_TIP))
+    parts
+}
+
+pub fn build_all_parts() -> Vec<Part> {
+    let t = last_build()
+    let parts: Vec<Part> = []
+    parts.push(build_upper(t))
+    parts.push(build_toe_cap(t))
+    parts.push(build_heel_counter(t))
+    parts.push(build_eyestay_rim(t))
+    parts.push(build_collar_lining(t))
+    parts.push(build_tongue(t))
+    parts.push(build_pull_tab(t))
+    parts.push(build_insole(t))
+    let soles = build_soles()
+    for p in move soles {
+        parts.push(p)
+    }
+    parts.push(build_midsole_wave())
+    parts.push(build_outsole_tread())
+    parts.push(build_piping(t))
+    let e = eyelet_layout(t)
+    parts.push(build_eyelets(e))
+    let lp = build_laces(e)
+    for p in move lp {
+        parts.push(p)
+    }
+    parts
+}

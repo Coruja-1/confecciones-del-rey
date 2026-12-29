@@ -1,0 +1,146 @@
+namespace blood_shoe
+
+test "math helpers behave" {
+    let a = v3(1.0, 0.0, 0.0)
+    let b = v3(0.0, 1.0, 0.0)
+    let c = vcross(a, b)
+    assert (c.z - 1.0).abs() < 1e-9
+    assert (vlen(vadd(a, b)) - 2.0f64.sqrt()).abs() < 1e-9
+    assert (srgb_to_linear(255.0) - 1.0).abs() < 1e-9
+    let vals: [f64] = [0.0, 1.0, 2.0, 3.0]
+    assert (catmull_periodic(vals, 0.0) - 0.0).abs() < 1e-9
+    assert catmull_periodic(vals, 0.125) > 0.0
+    assert catmull_periodic(vals, 0.125) < 1.0
+    assert (catmull_periodic(vals, 0.999) - catmull_periodic(vals, 0.001)).abs() < 0.05
+}
+
+test "png encoder emits valid signature and ihdr" {
+    let w: u64 = 8
+    let h: u64 = 4
+    let pix = std.bytes.Bytes.with_capacity(w * h * 3)
+    pix.resize(w * h * 3, 128)
+    let png = png_encode(w, h, pix)
+    assert png.len() > 40
+    assert png[0] == 137
+    assert png[1] == 80
+    assert png[2] == 78
+    assert png[3] == 71
+    assert std.hash.crc32(b"123456789") == 0xcbf43926
+}
+
+test "procedural textures build non-empty" {
+    let ka = build_knit_albedo(64)
+    let ko = build_knit_orm(64)
+    assert ka.len() > 100
+    assert ko.len() > 100
+    let kn = build_knit_normal(64)
+    assert kn.len() > 100
+    let mn = build_midsole_normal(64, 64)
+    assert mn.len() > 100
+    let rn = build_rubber_normal(32)
+    assert rn.len() > 50
+    let la = build_lace_albedo(32)
+    assert la.len() > 50
+    let pt = build_pulltab_albedo(16, 32)
+    assert pt.len() > 50
+}
+
+test "last and upper surface symmetric and bounded" {
+    let t = last_build()
+    for i in 0..64 {
+        let u = i.to_f64() / 64.0
+        for j in 0..8 {
+            let v = j.to_f64() / 7.0
+            let p = upper_pos(t, u, v)
+            let pm = upper_pos(t, 1.0 - u, v)
+            assert (p.x + pm.x).abs() < 1e-6
+            assert (p.y - pm.y).abs() < 1e-6
+            assert (p.z - pm.z).abs() < 1e-6
+            assert p.y > 0.015 && p.y < 0.13
+            assert p.z > -0.16 && p.z < 0.16
+            assert p.x.abs() < 0.06
+            let n = upper_nrm(t, u, v)
+            assert (vlen(n) - 1.0).abs() < 1e-5
+        }
+    }
+    assert footprint_w(0.048) > 0.050
+    assert footprint_w(0.048) < 0.054
+    assert (ground_y(0.0) - 0.0).abs() < 1e-9
+    assert ground_y(0.144) > 0.012
+    assert rim_total_arc(t) > 0.22 && rim_total_arc(t) < 0.36
+}
+
+test "full shoe parts valid indices normals and bounds" {
+    let parts = build_all_parts()
+    assert parts.len() == 17
+    for p in parts {
+        for s in p.subs {
+            assert s.m.pos.len() > 0
+            assert s.m.idx.len() > 0
+            assert s.m.idx.len() % 3 == 0
+            assert s.m.uv.len() == s.m.pos.len()
+            assert s.m.nrm.len() == s.m.pos.len()
+            for i in 0..s.m.idx.len() {
+                assert s.m.idx[i] < s.m.pos.len()
+            }
+            for i in 0..s.m.pos.len() {
+                let q = s.m.pos[i]
+                assert q.x == q.x && q.y == q.y && q.z == q.z
+                assert q.x.abs() < 0.062
+                assert q.y > -0.002 && q.y < 0.15
+                assert q.z > -0.155 && q.z < 0.155
+                let n = s.m.nrm[i]
+                assert (vlen(n) - 1.0).abs() < 1e-4
+            }
+        }
+    }
+}
+
+test "closed shells have positive volume" {
+    let t = last_build()
+    assert m_signed_volume(build_toe_cap(t).subs[0].m) > 0.0
+    assert m_signed_volume(build_heel_counter(t).subs[0].m) > 0.0
+    assert m_signed_volume(build_eyestay_rim(t).subs[0].m) > 0.0
+    let tg = build_tongue(last_build())
+    for s in tg.subs {
+        assert m_signed_volume(s.m) > 0.0
+    }
+}
+
+test "glb header chunks and alignment valid" {
+    let m = mesh_new()
+    m_add_vert(mut m, v3(0.0, 0.0, 0.0), v2(0.0, 0.0))
+    m_add_vert(mut m, v3(1.0, 0.0, 0.0), v2(1.0, 0.0))
+    m_add_vert(mut m, v3(0.0, 1.0, 0.0), v2(0.0, 1.0))
+    m_add_tri(mut m, 0, 1, 2)
+    m_smooth_normals(mut m, false)
+    let parts: Vec<Part> = []
+    parts.push(part1("TestTri", move m, 0))
+    let mats = build_materials()
+    let pix = std.bytes.Bytes.with_capacity(12)
+    pix.resize(12, 100)
+    let pngs: Vec<Vec<u8>> = []
+    for k in 0..7 {
+        pngs.push(png_encode(2, 2, pix))
+    }
+    let glb = write_glb(move parts, mats, pngs)
+    assert glb[0] == 103 && glb[1] == 108 && glb[2] == 84 && glb[3] == 70
+    let total = glb_u32(glb, 8)
+    assert total.to_u64() == glb.len()
+    let jlen = glb_u32(glb, 12).to_u64()
+    let jtype = glb_u32(glb, 16)
+    assert jtype == 0x4e4f534a
+    assert jlen % 4 == 0
+    let blen = glb_u32(glb, 20 + jlen).to_u64()
+    assert blen % 4 == 0
+    assert 12 + 8 + jlen + 8 + blen == glb.len()
+    assert blen > 0
+}
+
+priv fn glb_u32(d: [u8], at: u64) -> u32 {
+    let b0 = d[at].to_u32()
+    let b1 = d[at + 1].to_u32()
+    let b2 = d[at + 2].to_u32()
+    let b3 = d[at + 3].to_u32()
+    b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+}

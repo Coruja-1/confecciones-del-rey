@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Três tratamentos de cor — Confecciones del Rey</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0B2038;--navy2:#14304F;--gold:#C9A227;--gold2:#E6C257;--hv:#D4F02F;--bg:#F2F4F6;--surf:#FFFFFF;--ink:#14202E;--muted:#55627A;--line:rgba(11,32,56,.14)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Barlow',system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+a{color:inherit}
+h1,h2{font-family:'Barlow Condensed',sans-serif;line-height:1.02;font-weight:700}
+.shell{max-width:1240px;margin:0 auto;padding:0 28px}
+.top{background:var(--surf);border-bottom:1px solid var(--line)}
+.top .shell{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:68px}
+.top strong{font-family:'Barlow Condensed',sans-serif;font-size:1.3rem;color:var(--navy);letter-spacing:.01em}
+.top nav{display:flex;gap:20px;font-size:.9rem;font-weight:600}
+.top nav a{color:var(--muted);text-decoration:none}
+.top nav a:hover{color:var(--navy)}
+.intro{padding:44px 0 28px}
+.intro h1{font-size:clamp(2.3rem,5vw,3.6rem);color:var(--navy);max-width:18ch;margin-bottom:12px;text-wrap:balance}
+.intro p{max-width:64ch;color:var(--muted)}
+.palette{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.swatch{display:flex;align-items:center;gap:8px;background:var(--surf);border:1px solid var(--line);border-radius:6px;padding:4px 10px 4px 4px;font-size:.76rem}
+.swatch i{width:24px;height:24px;border-radius:4px;background:var(--c);border:1px solid rgba(11,32,56,.18);display:block}
+.swatch small{color:var(--muted);font-size:.7rem;margin-left:2px}
+.ver{padding:28px 0 12px;border-top:1px solid var(--line);margin-top:24px}
+.ver-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 24px;margin-bottom:14px}
+.ver-head h2{font-size:2rem;color:var(--navy)}
+.ver-head p{color:var(--muted);font-size:.94rem;max-width:64ch;margin-top:4px}
+.ver-head a{flex:none;font-weight:600;font-size:.9rem;color:var(--navy);text-decoration:none;border-bottom:1.5px solid var(--gold);padding-bottom:2px}
+.ver-head a:hover{color:var(--navy2);border-color:var(--navy)}
+.frame{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surf);box-shadow:0 18px 40px -30px rgba(11,32,56,.45)}
+iframe{display:block;width:100%;height:860px;border:0;background:#fff}
+footer{padding:32px 0 40px;color:var(--muted);font-size:.85rem}
+@media (max-width:700px){
+  .top nav{display:none}
+  .shell{padding:0 18px}
+  iframe{height:980px}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="shell">
+    <strong>Confecciones del Rey · cores</strong>
+    <nav aria-label="Versões">
+      <a href="#a">Dark mode · A</a>
+      <a href="#b">Descartada · B</a>
+      <a href="#c">Light mode · C</a>
+    </nav>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="intro">
+    <h1>Três tratamentos, uma só paleta.</h1>
+    <p>Cada versão é um HTML independente com uma amostra real do site: cabeçalho, hero, fita refletiva, ficha do Zapato AX2 ActiveX e painel do Kit Mantenimiento PRO360. Os valores hex são idênticos aos do site atual.</p>
+    <p style="margin-top:14px;color:var(--navy);font-weight:600">Decisão: <strong>C · Editorial papel = light mode</strong> · <strong>A · Claro industrial = dark mode</strong> · B · Escuro premium descartada.</p>
+    <div class="palette" aria-label="Paleta compartilhada">
+      <span class="swatch"><i style="--c:#0B2038"></i>Navy <small>#0B2038</small></span>
+      <span class="swatch"><i style="--c:#14304F"></i>Navy 2 <small>#14304F</small></span>
+      <span class="swatch"><i style="--c:#C9A227"></i>Dourado <small>#C9A227</small></span>
+      <span class="swatch"><i style="--c:#E6C257"></i>Dourado claro <small>#E6C257</small></span>
+      <span class="swatch"><i style="--c:#D4F02F"></i>Lima alta vis. <small>#D4F02F</small></span>
+      <span class="swatch"><i style="--c:#F2F4F6"></i>Névoa <small>#F2F4F6</small></span>
+      <span class="swatch"><i style="--c:#14202E"></i>Tinta <small>#14202E</small></span>
+      <span class="swatch"><i style="--c:#55627A"></i>Ardósia <small>#55627A</small></span>
+    </div>
+  </section>
+
+  <section class="ver" id="a">
+    <div class="ver-head">
+      <div>
+        <h2>A · Claro industrial · Dark mode</h2>
+        <p>Navy concentrado no topo e no fechamento, corpo claro para leitura de catálogo, dourado na ação, lima nos selos e fatos. É o modo escuro escolhido.</p>
+      </div>
+      <a href="01-claro-industrial.html" target="_blank" rel="noopener">Abrir versão A</a>
+    </div>
+    <div class="frame"><iframe src="01-claro-industrial.html" title="Prévia da versão A, Claro industrial" loading="lazy"></iframe></div>
+  </section>
+
+  <section class="ver" id="b">
+    <div class="ver-head">
+      <div>
+        <h2>B · Escuro premium · Descartada</h2>
+        <p>Noite e navy em quase toda a superfície, texto claro e bordas finas. Não será usada como base de tema.</p>
+      </div>
+      <a href="02-escuro-premium.html" target="_blank" rel="noopener">Abrir versão B</a>
+    </div>
+    <div class="frame"><iframe src="02-escuro-premium.html" title="Prévia da versão B, Escuro premium" loading="lazy"></iframe></div>
+  </section>
+
+  <section class="ver" id="c">
+    <div class="ver-head">
+      <div>
+        <h2>C · Editorial papel · Light mode</h2>
+        <p>Papel e névoa dominam, navy vira tinta, o módulo de kit assume o dourado sólido e o lima aparece apenas como sinal técnico. É o modo claro escolhido.</p>
+      </div>
+      <a href="03-editorial-papel.html" target="_blank" rel="noopener">Abrir versão C</a>
+    </div>
+    <div class="frame"><iframe src="03-editorial-papel.html" title="Prévia da versão C, Editorial papel" loading="lazy"></iframe></div>
+  </section>
+</main>
+
+<footer class="shell">
+  Arquivos em <code>design/cores/</code> · mesma paleta de <code>site/assets/css/styles.css</code> · decisão registrada em <code>DESIGN.md</code>.
+</footer>
+</body>
+</html>

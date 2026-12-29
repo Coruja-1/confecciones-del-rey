@@ -1,0 +1,375 @@
+namespace blood_shoe
+
+priv fn push_be32(mut b: std.bytes.Bytes, v: u32) {
+    b.push_u32_be(v)
+}
+
+pub fn png_encode(w: u64, h: u64, rgb: std.bytes.Bytes) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(rgb.len() / 2 + 256)
+    out.push_bytes(b"\x89PNG\r\n\x1a\n")
+    let ihdr = std.bytes.Bytes.new()
+    push_be32(mut ihdr, w.to_u32())
+    push_be32(mut ihdr, h.to_u32())
+    ihdr.push_byte(8)
+    ihdr.push_byte(2)
+    ihdr.push_byte(0)
+    ihdr.push_byte(0)
+    ihdr.push_byte(0)
+    write_chunk(mut out, "IHDR", ihdr.view_of())
+
+    let stride = w * 3
+    let raw = std.bytes.Bytes.with_capacity(h * (stride + 1))
+    raw.resize(h * (stride + 1), 0)
+    for y in 0..h {
+        let row_out = y * (stride + 1)
+        raw.set(row_out, 0)
+        raw.copy_from_slice(row_out + 1, rgb.view_of(), y * stride, stride)
+    }
+    let lvl: u8 = 6
+    let z = std.compress.deflate.deflate_zlib_level(raw.view_of(), lvl)
+    write_chunk(mut out, "IDAT", z)
+    let empty: Vec<u8> = []
+    write_chunk(mut out, "IEND", empty)
+    out.into_vec()
+}
+
+priv fn write_chunk(mut out: std.bytes.Bytes, kind: str, data: [u8]) {
+    push_be32(mut out, data.len().to_u32())
+    let crc_in = std.bytes.Bytes.new()
+    crc_in.push_str(kind)
+    crc_in.push_bytes(data)
+    out.push_str(kind)
+    out.push_bytes(data)
+    push_be32(mut out, std.hash.crc32(crc_in.view_of()))
+}
+
+priv fn normal_png(h: [f64], w: u64, ht: u64, scale: f64, wrap_u: bool, wrap_v: bool) -> Vec<u8> {
+    let pix = std.bytes.Bytes.with_capacity(w * ht * 3)
+    pix.resize(w * ht * 3, 0)
+    for y in 0..ht {
+        for x in 0..w {
+            let xm = nb_idx(x, -1, w, wrap_u)
+            let xp = nb_idx(x, 1, w, wrap_u)
+            let ym = nb_idx(y, -1, ht, wrap_v)
+            let yp = nb_idx(y, 1, ht, wrap_v)
+            let dhdx = (h[y * w + xp] - h[y * w + xm]) * scale
+            let dhdy = (h[yp * w + x] - h[ym * w + x]) * scale
+            let n = vnorm(V3 { x: -dhdx, y: -dhdy, z: 1.0 })
+            let o = (y * w + x) * 3
+            pix.set(o, byte255((n.x * 0.5 + 0.5) * 255.0))
+            pix.set(o + 1, byte255((n.y * 0.5 + 0.5) * 255.0))
+            pix.set(o + 2, byte255((n.z * 0.5 + 0.5) * 255.0))
+        }
+    }
+    png_encode(w, ht, pix)
+}
+
+priv fn nb_idx(i: u64, d: i64, n: u64, wrap_it: bool) -> u64 {
+    let ni = i.to_i64() + d
+    let nn = n.to_i64()
+    if wrap_it {
+        let r = ni % nn
+        if r < 0 { (r + nn).to_u64() } else { r.to_u64() }
+    } else if ni < 0 {
+        0
+    } else if ni >= nn {
+        n - 1
+    } else {
+        ni.to_u64()
+    }
+}
+
+pub fn byte255(v: f64) -> u8 {
+    clampf(v, 0.0, 255.0).round().to_u8()
+}
+
+priv fn seg_d(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64, asp: f64) -> f64 {
+    let dx = (bx - ax) * asp
+    let dy = by - ay
+    let vx = (px - ax) * asp
+    let vy = py - ay
+    let l2 = dx * dx + dy * dy
+    let t = if l2 > 1e-12 { clampf((vx * dx + vy * dy) / l2, 0.0, 1.0) } else { 0.0 }
+    let cx = vx - dx * t
+    let cy = vy - dy * t
+    (cx * cx + cy * cy).sqrt()
+}
+
+priv fn stroke_cov(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64, w: f64, asp: f64) -> f64 {
+    let d = seg_d(px, py, ax, ay, bx, by, asp)
+    1.0 - sstep(w - 0.005, w + 0.005, d)
+}
+
+priv fn knit_bump(s: f64, h: f64) -> f64 {
+    let uk = s * 330.0
+    let vk = h * 160.0
+    let row = vk.floor()
+    let odd = row - (row / 2.0).floor() * 2.0
+    let fx = fract(uk + 0.5 * odd) - 0.5
+    let fy = fract(vk)
+    let r = (fx.abs() - 0.36 * fy).abs()
+    let ridge = clampf(1.0 - r * 3.6, 0.0, 1.0)
+    ridge * ridge * (3.0 - 2.0 * ridge)
+}
+
+priv fn graphic_eval(tu: f64, h: f64, asp: f64) -> f64 {
+    if tu < 0.02 || tu > 0.98 {
+        return 0.0
+    }
+    let s = if tu <= 0.49 {
+        (tu - 0.02) / 0.47
+    } else {
+        (tu - 0.53) / 0.45
+    }
+    if tu > 0.49 && tu < 0.53 {
+        return 0.0
+    }
+    let margin = sstep(0.01, 0.04, s) * (1.0 - sstep(0.95, 0.99, s)) * sstep(0.02, 0.07, h) * (1.0 - sstep(0.94, 0.985, h))
+    let m = graphic_strokes(s, h, asp)
+    m * margin
+}
+
+priv fn graphic_strokes(s: f64, h: f64, asp: f64) -> f64 {
+    let m1 = stroke_cov(s, h, 0.355, 0.25, 0.515, 0.84, 0.024, asp)
+    let m2 = maxf(m1, stroke_cov(s, h, 0.392, 0.24, 0.552, 0.82, 0.010, asp))
+    let m3 = maxf(m2, stroke_cov(s, h, 0.33, 0.72, 0.57, 0.30, 0.024, asp))
+    let m4 = maxf(m3, stroke_cov(s, h, 0.33, 0.76, 0.568, 0.345, 0.010, asp))
+    let m5 = maxf(m4, stroke_cov(s, h, 0.60, 0.83, 0.65, 0.53, 0.022, asp))
+    let m6 = maxf(m5, stroke_cov(s, h, 0.65, 0.53, 0.675, 0.30, 0.022, asp))
+    let m7 = maxf(m6, stroke_cov(s, h, 0.637, 0.815, 0.685, 0.53, 0.010, asp))
+    let m8 = maxf(m7, stroke_cov(s, h, 0.685, 0.53, 0.71, 0.30, 0.010, asp))
+    dashes_and_dots(s, h, asp, m8)
+}
+
+priv fn dashes_and_dots(s: f64, h: f64, asp: f64, base_m: f64) -> f64 {
+    let acc: f64 = base_m
+    let a1 = dash_fan1(s, h, asp, 0, 0, acc)
+    a1
+}
+
+priv fn dash_fan1(s: f64, h: f64, asp: f64, r: u64, c: u64, acc: f64) -> f64 {
+    if r >= 4 {
+        return dash_fan2(s, h, asp, 0, 0, acc)
+    }
+    if c >= 6 {
+        return dash_fan1(s, h, asp, r + 1, 0, acc)
+    }
+    let rf = r.to_f64()
+    let cf = c.to_f64()
+    let sc = 0.118 + cf * 0.027 + rf * 0.007
+    let hc = 0.31 + rf * 0.088 + cf * 0.012
+    let m = maxf(acc, stroke_cov(s, h, sc, hc, sc + 0.013, hc + 0.022, 0.010, asp))
+    dash_fan1(s, h, asp, r, c + 1, m)
+}
+
+priv fn dash_fan2(s: f64, h: f64, asp: f64, r: u64, c: u64, acc: f64) -> f64 {
+    if r >= 4 {
+        return dots_and_rings(s, h, asp, 0, acc)
+    }
+    if c >= 5 {
+        return dash_fan2(s, h, asp, r + 1, 0, acc)
+    }
+    let rf = r.to_f64()
+    let cf = c.to_f64()
+    let sc = 0.74 + cf * 0.026 - rf * 0.004
+    let hc = 0.34 + rf * 0.085 + cf * 0.011
+    let m = maxf(acc, stroke_cov(s, h, sc, hc, sc + 0.012, hc + 0.020, 0.010, asp))
+    dash_fan2(s, h, asp, r, c + 1, m)
+}
+
+priv fn dots_and_rings(s: f64, h: f64, asp: f64, k: u64, acc: f64) -> f64 {
+    let _ = k
+    dots_rec(s, h, asp, 0, acc)
+}
+
+priv fn dots_rec(s: f64, h: f64, asp: f64, k: u64, acc: f64) -> f64 {
+    if k >= 38 {
+        let r1 = 1.0 - sstep(0.0025, 0.006, (seg_d(s, h, 0.225, 0.19, 0.225, 0.19, asp) - 0.016).abs())
+        let r2 = 1.0 - sstep(0.0025, 0.006, (seg_d(s, h, 0.256, 0.15, 0.256, 0.15, asp) - 0.010).abs())
+        return maxf(acc, maxf(r1, r2))
+    }
+    let kf = k.to_f64()
+    let ds = 0.06 + kf * 0.022
+    let dh = 0.90 - 0.025 * (ds * 3.14159265).sin()
+    let m = maxf(acc, stroke_cov(s, h, ds, dh, ds + 0.0035, dh, 0.0055, asp))
+    dots_rec(s, h, asp, k + 1, m)
+}
+
+pub fn build_knit_albedo(size: u64) -> Vec<u8> {
+    let alb = std.bytes.Bytes.with_capacity(size * size * 3)
+    alb.resize(size * size * 3, 0)
+    for py in 0..size {
+        let vg = (py.to_f64() + 0.5) / size.to_f64()
+        let h_raw = (0.98 - vg) / 0.96
+        for px in 0..size {
+            let tu = (px.to_f64() + 0.5) / size.to_f64()
+            let s_local = if tu <= 0.49 { (tu - 0.02) / 0.47 } else { (tu - 0.53) / 0.45 }
+            let h = clampf(h_raw, 0.0, 1.0)
+            let bump = knit_bump(s_local, h)
+            let yarn = vnoise2(s_local * 160.0, h * 78.0, 160, 78, 17)
+            let shade = 0.90 + 0.18 * bump + 0.05 * (yarn - 0.5)
+            let g = graphic_eval(tu, h, 2.15)
+
+            let base_r = 27.0 * shade
+            let base_g = 29.5 * shade
+            let base_b = 34.0 * shade
+            let gr_shade = 0.92 + 0.16 * bump
+            let gr_r = 154.0 * gr_shade
+            let gr_g = 160.0 * gr_shade
+            let gr_b = 168.0 * gr_shade
+
+            let o = (py * size + px) * 3
+            alb.set(o, byte255(base_r * (1.0 - g) + gr_r * g))
+            alb.set(o + 1, byte255(base_g * (1.0 - g) + gr_g * g))
+            alb.set(o + 2, byte255(base_b * (1.0 - g) + gr_b * g))
+        }
+    }
+    png_encode(size, size, alb)
+}
+
+pub fn build_knit_orm(size: u64) -> Vec<u8> {
+    let orm = std.bytes.Bytes.with_capacity(size * size * 3)
+    orm.resize(size * size * 3, 0)
+    for py in 0..size {
+        let vg = (py.to_f64() + 0.5) / size.to_f64()
+        let h = clampf((0.98 - vg) / 0.96, 0.0, 1.0)
+        for px in 0..size {
+            let tu = (px.to_f64() + 0.5) / size.to_f64()
+            let s_local = if tu <= 0.49 { (tu - 0.02) / 0.47 } else { (tu - 0.53) / 0.45 }
+            let bump = knit_bump(s_local, h)
+            let g = graphic_eval(tu, h, 2.15)
+            let o = (py * size + px) * 3
+            orm.set(o, byte255(242.0 + 13.0 * bump))
+            orm.set(o + 1, byte255(232.0 * (1.0 - g) + 140.0 * g))
+            orm.set(o + 2, byte255(70.0 * g))
+        }
+    }
+    png_encode(size, size, orm)
+}
+
+pub fn build_knit_normal(size: u64) -> Vec<u8> {
+    let h: Vec<f64> = Vec.filled(size * size, 0.0)
+    let nxf: f64 = 64.0
+    let nyf: f64 = 64.0
+    for y in 0..size {
+        for x in 0..size {
+            let u = x.to_f64() / size.to_f64()
+            let v = y.to_f64() / size.to_f64()
+            let ux = u * nxf
+            let vy = v * nyf
+            let row = vy.floor()
+            let odd = row - (row / 2.0).floor() * 2.0
+            let fx = fract(ux + 0.5 * odd) - 0.5
+            let fy = fract(vy)
+            let spread = 0.10 + 0.24 * (1.0 - fy)
+            let leg_l = (fx + spread).abs()
+            let leg_r = (fx - spread).abs()
+            let d = if leg_l < leg_r { leg_l } else { leg_r }
+            let bump_t = clampf(1.0 - (d / 0.16) * (d / 0.16), 0.0, 1.0)
+            let micro = vnoise2(u * 128.0, v * 128.0, 128, 128, 23)
+            h[y * size + x] = bump_t * bump_t + 0.03 * micro
+        }
+    }
+    normal_png(h.view_of(), size, size, 2.0, true, true)
+}
+
+pub fn build_midsole_normal(w: u64, ht: u64) -> Vec<u8> {
+    let h: Vec<f64> = Vec.filled(w * ht, 0.0)
+    let nu: f64 = 50.0
+    let nv: f64 = 4.0
+    for y in 0..ht {
+        let vg = (y.to_f64() + 0.5) / ht.to_f64()
+        let hf = 1.0 - vg
+        let edge_fade = sstep(0.06, 0.16, hf) * (1.0 - sstep(0.72, 0.88, hf))
+        for x in 0..w {
+            let tu = (x.to_f64() + 0.5) / w.to_f64()
+            let mask_u = 1.0 - sstep(0.20, 0.44, tu)
+            let s1 = fract(tu * nu + hf * nv)
+            let s2 = fract(tu * nu - hf * nv)
+            let dx = (s1 - 0.5).abs()
+            let dz = (s2 - 0.5).abs()
+            let m = if dx > dz { dx } else { dz }
+            let pyr = clampf(1.0 - m * 2.2, 0.0, 1.0)
+            let grain = vnoise2(tu * 192.0, hf * 16.0, 192, 16, 41)
+            h[y * w + x] = pyr * edge_fade * mask_u + 0.012 * grain
+        }
+    }
+    normal_png(h.view_of(), w, ht, 4.0, true, false)
+}
+
+pub fn build_rubber_normal(size: u64) -> Vec<u8> {
+    let h: Vec<f64> = Vec.filled(size * size, 0.0)
+    for y in 0..size {
+        for x in 0..size {
+            let u = x.to_f64() / size.to_f64()
+            let v = y.to_f64() / size.to_f64()
+            let a = vnoise2(u * 32.0, v * 32.0, 32, 32, 11)
+            let b = vnoise2(u * 64.0, v * 64.0, 64, 64, 19)
+            h[y * size + x] = a + 0.5 * b
+        }
+    }
+    normal_png(h.view_of(), size, size, 1.1, true, true)
+}
+
+pub fn build_lace_albedo(size: u64) -> Vec<u8> {
+    let pix = std.bytes.Bytes.with_capacity(size * size * 3)
+    pix.resize(size * size * 3, 0)
+    for y in 0..size {
+        for x in 0..size {
+            let u = x.to_f64() / size.to_f64()
+            let v = y.to_f64() / size.to_f64()
+            let braid = ((u * 8.0 + v * 12.0) * 6.283185307).sin() * 1.8
+            let braid2 = ((u * 8.0 - v * 12.0) * 6.283185307).sin() * 1.5
+            let r: f64 = 24.0 + braid + braid2
+            let g: f64 = 26.0 + braid + braid2
+            let b: f64 = 30.0 + braid + braid2
+            let gx = (u * 24.0).floor().to_u64()
+            let gy = (v * 48.0).floor().to_u64()
+            let rnd = hash2d(gx, gy, 77)
+            lace_set(mut pix, y * size + x, rnd, u, v, r, g, b)
+        }
+    }
+    png_encode(size, size, pix)
+}
+
+priv fn lace_set(mut pix: std.bytes.Bytes, idx: u64, rnd: f64, u: f64, v: f64, r: f64, g: f64, b: f64) {
+    let is_fleck = rnd > 0.92 && (fract(u * 24.0) - 0.5).abs() < 0.15 && (fract(v * 48.0) - 0.5).abs() < 0.18
+    let o = idx * 3
+    if is_fleck {
+        pix.set(o, byte255(86.0))
+        pix.set(o + 1, byte255(90.0))
+        pix.set(o + 2, byte255(96.0))
+    } else {
+        pix.set(o, byte255(r))
+        pix.set(o + 1, byte255(g))
+        pix.set(o + 2, byte255(b))
+    }
+}
+
+pub fn build_pulltab_albedo(w: u64, ht: u64) -> Vec<u8> {
+    let pix = std.bytes.Bytes.with_capacity(w * ht * 3)
+    pix.resize(w * ht * 3, 0)
+    for y in 0..ht {
+        let v = (y.to_f64() + 0.5) / ht.to_f64()
+        for x in 0..w {
+            let u = (x.to_f64() + 0.5) / w.to_f64()
+            let band1 = sstep(0.20, 0.215, v) * (1.0 - sstep(0.28, 0.295, v))
+            let band2 = sstep(0.35, 0.365, v) * (1.0 - sstep(0.43, 0.445, v))
+            let band3 = sstep(0.50, 0.515, v) * (1.0 - sstep(0.58, 0.595, v))
+            let m = clampf(band1 + band2 + band3, 0.0, 1.0) * (1.0 - sstep(0.88, 0.95, (u - 0.5).abs() * 2.0))
+            let o = (y * w + x) * 3
+            pix.set(o, byte255(24.0 * (1.0 - m) + 148.0 * m))
+            pix.set(o + 1, byte255(26.0 * (1.0 - m) + 154.0 * m))
+            pix.set(o + 2, byte255(30.0 * (1.0 - m) + 162.0 * m))
+        }
+    }
+    png_encode(w, ht, pix)
+}
+
+pub fn maxf(a: f64, b: f64) -> f64 {
+    if a > b { a } else { b }
+}
+
+pub fn minf(a: f64, b: f64) -> f64 {
+    if a < b { a } else { b }
+}

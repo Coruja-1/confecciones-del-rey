@@ -1,0 +1,447 @@
+namespace blood_shoe
+
+pub struct MatDef {
+    pub name: str,
+    pub br: f64,
+    pub bg: f64,
+    pub bb: f64,
+    pub metal: f64,
+    pub rough: f64,
+    pub base_tex: i64,
+    pub mr_tex: i64,
+    pub ao_tex: i64,
+    pub nrm_tex: i64,
+    pub nrm_scale: f64,
+    pub double_sided: bool,
+    pub spec_factor: f64,
+}
+
+priv fn col_def(name: str, r: f64, g: f64, b: f64, metal: f64, rough: f64, nrm_tex: i64, nrm_scale: f64, ds: bool) -> MatDef {
+    MatDef {
+        name: name.clone(),
+        br: srgb_to_linear(r),
+        bg: srgb_to_linear(g),
+        bb: srgb_to_linear(b),
+        metal,
+        rough,
+        base_tex: -1,
+        mr_tex: -1,
+        ao_tex: -1,
+        nrm_tex,
+        nrm_scale,
+        double_sided: ds,
+        spec_factor: 1.0,
+    }
+}
+
+priv fn knit_mat() -> MatDef {
+    MatDef {
+        name: "Mat_Upper_Knit",
+        br: 1.0, bg: 1.0, bb: 1.0,
+        metal: 1.0, rough: 1.0,
+        base_tex: 0, mr_tex: 1, ao_tex: 1,
+        nrm_tex: 2, nrm_scale: 0.40,
+        double_sided: true,
+        spec_factor: 1.0,
+    }
+}
+
+priv fn pulltab_mat() -> MatDef {
+    MatDef {
+        name: "Mat_Pull_Tab",
+        br: 1.0, bg: 1.0, bb: 1.0,
+        metal: 0.0, rough: 0.72,
+        base_tex: 6, mr_tex: -1, ao_tex: -1,
+        nrm_tex: -1, nrm_scale: 1.0,
+        double_sided: false,
+        spec_factor: 1.0,
+    }
+}
+
+priv fn lace_mat() -> MatDef {
+    MatDef {
+        name: "Mat_Laces",
+        br: 1.0, bg: 1.0, bb: 1.0,
+        metal: 0.0, rough: 0.80,
+        base_tex: 5, mr_tex: -1, ao_tex: -1,
+        nrm_tex: -1, nrm_scale: 1.0,
+        double_sided: false,
+        spec_factor: 1.0,
+    }
+}
+
+pub fn build_materials() -> Vec<MatDef> {
+    let m: Vec<MatDef> = []
+    m.push(knit_mat())
+    m.push(mat_spec("Mat_Toe_Cap_Rubber", 24.0, 26.0, 30.0, 0.0, 0.76, 3, 0.10, false, 0.35))
+    m.push(mat_spec("Mat_Heel_Counter", 24.0, 26.0, 30.0, 0.0, 0.76, 3, 0.10, false, 0.35))
+    m.push(mat_spec("Mat_Eyestay_Panel", 27.0, 29.0, 34.0, 0.0, 0.78, 3, 0.10, false, 0.35))
+    m.push(col_def("Mat_Collar_Lining", 118.0, 122.0, 128.0, 0.0, 0.88, 2, 0.25, true))
+    m.push(col_def("Mat_Insole", 24.0, 26.0, 29.0, 0.0, 0.92, -1, 1.0, true))
+    m.push(col_def("Mat_Tongue_Knit", 28.0, 30.0, 35.0, 0.0, 0.85, 2, 0.45, false))
+    m.push(pulltab_mat())
+    m.push(mat_spec("Mat_Midsole_Diamond", 28.0, 30.0, 34.0, 0.0, 0.62, 4, 1.10, false, 0.6))
+    m.push(col_def("Mat_Midsole_Wave", 40.0, 43.0, 49.0, 0.0, 0.62, -1, 1.0, false))
+    m.push(col_def("Mat_Foxing_Rim", 165.0, 168.0, 164.0, 0.0, 0.62, 3, 0.10, false))
+    m.push(mat_spec("Mat_Outsole_Rubber", 72.0, 75.0, 80.0, 0.0, 0.78, 3, 0.25, false, 0.5))
+    m.push(col_def("Mat_Eyelets_Metal", 162.0, 166.0, 174.0, 0.88, 0.28, -1, 1.0, false))
+    m.push(col_def("Mat_Lace_Hole", 14.0, 14.0, 16.0, 0.0, 0.90, -1, 1.0, false))
+    m.push(lace_mat())
+    m.push(col_def("Mat_Lace_Tips", 46.0, 48.0, 54.0, 0.0, 0.45, -1, 1.0, false))
+    m.push(col_def("Mat_Piping_Lime", 198.0, 222.0, 74.0, 0.0, 0.45, -1, 1.0, false))
+    m
+}
+
+priv fn mat_spec(name: str, r: f64, g: f64, b: f64, metal: f64, rough: f64, nrm_tex: i64, nrm_scale: f64, ds: bool, spec: f64) -> MatDef {
+    let base = col_def(name, r, g, b, metal, rough, nrm_tex, nrm_scale, ds)
+    MatDef { spec_factor: spec, ..base }
+}
+
+priv fn push_dec6(mut b: std.bytes.Bytes, v: f64) {
+    let neg = v < -0.0000005
+    let scaled = (v.abs() * 1000000.0).round().to_u64()
+    if neg {
+        b.push_byte(45)
+    }
+    b.push_u64(scaled / 1000000)
+    let fr = scaled % 1000000
+    if fr == 0 {
+        b.push_str(".0")
+        return
+    }
+    let digits: [u64] = [100000, 10000, 1000, 100, 10, 1]
+    let floor_len = b.len()
+    b.push_byte(46)
+    for d in digits {
+        let digit = ((fr / d) % 10).to_u8()
+        b.push_byte(digit + 48)
+    }
+    strip_zero_tail(mut b, floor_len)
+}
+
+priv fn strip_zero_tail(mut b: std.bytes.Bytes, floor_len: u64) {
+    if b.len() <= floor_len + 1 {
+        return
+    }
+    let n = b.len()
+    let last_b = b.byte(n - 1)
+    if last_b == 48 {
+        b.truncate(n - 1)
+        strip_zero_tail(mut b, floor_len)
+    }
+}
+
+priv fn push_f32(mut b: std.bytes.Bytes, x: f64) {
+    let fx = x.to_f32()
+    b.push_u32_le(fx.to_bits())
+}
+
+priv fn align_bin(mut b: std.bytes.Bytes) -> u64 {
+    while b.len() % 4 != 0 {
+        b.push_byte(0)
+    }
+    b.len()
+}
+
+priv fn add_bv(mut bvs_out: std.bytes.Bytes, count: u64, off: u64, len: u64, target: u64) {
+    if count > 0 {
+        bvs_out.push_str(",")
+    }
+    bvs_out.push_str("{\"buffer\":0,\"byteOffset\":")
+    bvs_out.push_u64(off)
+    bvs_out.push_str(",\"byteLength\":")
+    bvs_out.push_u64(len)
+    if target > 0 {
+        bvs_out.push_str(",\"target\":")
+        bvs_out.push_u64(target)
+    }
+    bvs_out.push_str("}")
+}
+
+priv fn add_acc(mut acc_out: std.bytes.Bytes, count: u64, bv: u64, comp: u64, n: u64, kind: str) {
+    if count > 0 {
+        acc_out.push_str(",")
+    }
+    acc_out.push_str("{\"bufferView\":")
+    acc_out.push_u64(bv)
+    acc_out.push_str(",\"componentType\":")
+    acc_out.push_u64(comp)
+    acc_out.push_str(",\"count\":")
+    acc_out.push_u64(n)
+    acc_out.push_str(",\"type\":\"")
+    acc_out.push_str(kind)
+    acc_out.push_str("\"}")
+}
+
+priv fn add_acc_pos(mut acc_out: std.bytes.Bytes, count: u64, bv: u64, n: u64, minp: V3, maxp: V3) {
+    if count > 0 {
+        acc_out.push_str(",")
+    }
+    acc_out.push_str("{\"bufferView\":")
+    acc_out.push_u64(bv)
+    acc_out.push_str(",\"componentType\":5126,\"count\":")
+    acc_out.push_u64(n)
+    acc_out.push_str(",\"type\":\"VEC3\",\"min\":[")
+    push_dec6(mut acc_out, minp.x)
+    acc_out.push_str(",")
+    push_dec6(mut acc_out, minp.y)
+    acc_out.push_str(",")
+    push_dec6(mut acc_out, minp.z)
+    acc_out.push_str("],\"max\":[")
+    push_dec6(mut acc_out, maxp.x)
+    acc_out.push_str(",")
+    push_dec6(mut acc_out, maxp.y)
+    acc_out.push_str(",")
+    push_dec6(mut acc_out, maxp.z)
+    acc_out.push_str("]}")
+}
+
+priv fn emit_materials_json(mats: [MatDef]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    for i in 0..mats.len() {
+        if i > 0 {
+            out.push_str(",")
+        }
+        let m = mats[i]
+        out.push_str("{\"name\":\"")
+        out.push_str(m.name)
+        out.push_str("\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[")
+        push_dec6(mut out, m.br)
+        out.push_str(",")
+        push_dec6(mut out, m.bg)
+        out.push_str(",")
+        push_dec6(mut out, m.bb)
+        out.push_str(",1.0],\"metallicFactor\":")
+        push_dec6(mut out, m.metal)
+        out.push_str(",\"roughnessFactor\":")
+        push_dec6(mut out, m.rough)
+        if m.base_tex >= 0 {
+            out.push_str(",\"baseColorTexture\":{\"index\":")
+            out.push_u64(m.base_tex.to_u64())
+            out.push_str("}")
+        }
+        if m.mr_tex >= 0 {
+            out.push_str(",\"metallicRoughnessTexture\":{\"index\":")
+            out.push_u64(m.mr_tex.to_u64())
+            out.push_str("}")
+        }
+        out.push_str("}")
+        if m.ao_tex >= 0 {
+            out.push_str(",\"occlusionTexture\":{\"index\":")
+            out.push_u64(m.ao_tex.to_u64())
+            out.push_str("}")
+        }
+        if m.nrm_tex >= 0 {
+            out.push_str(",\"normalTexture\":{\"index\":")
+            out.push_u64(m.nrm_tex.to_u64())
+            out.push_str(",\"scale\":")
+            push_dec6(mut out, m.nrm_scale)
+            out.push_str("}")
+        }
+        if m.double_sided {
+            out.push_str(",\"doubleSided\":true")
+        }
+        if m.spec_factor < 0.999 {
+            out.push_str(",\"extensions\":{\"KHR_materials_specular\":{\"specularFactor\":")
+            push_dec6(mut out, m.spec_factor)
+            out.push_str("}}")
+        }
+        out.push_str("}")
+    }
+    out
+}
+
+pub fn write_glb(move parts: Vec<Part>, mats: [MatDef], pngs: [Vec<u8>]) -> Vec<u8> {
+    let bin = std.bytes.Bytes.new()
+    let bvs_out = std.bytes.Bytes.new()
+    let acc_out = std.bytes.Bytes.new()
+    let meshes_out = std.bytes.Bytes.new()
+    let nodes_out = std.bytes.Bytes.new()
+    let scene_nodes = std.bytes.Bytes.new()
+
+    let bv_n: u64 = 0
+    let acc_n: u64 = 0
+
+    for pi in 0..parts.len() {
+        let prims_b = std.bytes.Bytes.new()
+        for sub in parts[pi].subs {
+            let mlen = sub.m.pos.len()
+            let off_p = align_bin(mut bin)
+            let minx: f64 = 1e9
+            let miny: f64 = 1e9
+            let minz: f64 = 1e9
+            let maxx: f64 = -1e9
+            let maxy: f64 = -1e9
+            let maxz: f64 = -1e9
+            for bi in 0..mlen {
+                let bp = sub.m.pos[bi]
+                if bp.x < minx { minx = bp.x }
+                if bp.y < miny { miny = bp.y }
+                if bp.z < minz { minz = bp.z }
+                if bp.x > maxx { maxx = bp.x }
+                if bp.y > maxy { maxy = bp.y }
+                if bp.z > maxz { maxz = bp.z }
+            }
+            let bmin = (v3(minx, miny, minz), v3(maxx, maxy, maxz))
+            for i in 0..mlen {
+                let p = sub.m.pos[i]
+                push_f32(mut bin, p.x)
+                push_f32(mut bin, p.y)
+                push_f32(mut bin, p.z)
+            }
+            let bv_pos = bv_n
+            add_bv(mut bvs_out, bv_n, off_p, bin.len() - off_p, 34962)
+            bv_n += 1
+            let a_pos = acc_n
+            add_acc_pos(mut acc_out, acc_n, bv_pos, mlen, bmin.0, bmin.1)
+            acc_n += 1
+
+            let off_n = align_bin(mut bin)
+            for i in 0..mlen {
+                let nn = vnorm(sub.m.nrm[i])
+                push_f32(mut bin, nn.x)
+                push_f32(mut bin, nn.y)
+                push_f32(mut bin, nn.z)
+            }
+            let bv_nrm = bv_n
+            add_bv(mut bvs_out, bv_n, off_n, bin.len() - off_n, 34962)
+            bv_n += 1
+            let a_nrm = acc_n
+            add_acc(mut acc_out, acc_n, bv_nrm, 5126, mlen, "VEC3")
+            acc_n += 1
+
+            let off_u = align_bin(mut bin)
+            for i in 0..mlen {
+                let uv = sub.m.uv[i]
+                let ux = if uv.x == uv.x && uv.x.abs() < 1e9 { uv.x } else { 0.0 }
+                let uy = if uv.y == uv.y && uv.y.abs() < 1e9 { uv.y } else { 0.0 }
+                push_f32(mut bin, ux)
+                push_f32(mut bin, uy)
+            }
+            let bv_uv = bv_n
+            add_bv(mut bvs_out, bv_n, off_u, bin.len() - off_u, 34962)
+            bv_n += 1
+            let a_uv = acc_n
+            add_acc(mut acc_out, acc_n, bv_uv, 5126, mlen, "VEC2")
+            acc_n += 1
+
+            let off_i = align_bin(mut bin)
+            let use_u16 = mlen < 65536
+            let ilen = sub.m.idx.len()
+            for i in 0..ilen {
+                let idx = sub.m.idx[i]
+                if use_u16 {
+                    bin.push_u16_le(idx.to_u16())
+                } else {
+                    bin.push_u32_le(idx.to_u32())
+                }
+            }
+            let bv_idx = bv_n
+            add_bv(mut bvs_out, bv_n, off_i, bin.len() - off_i, 34963)
+            bv_n += 1
+            let a_idx = acc_n
+            add_acc(mut acc_out, acc_n, bv_idx, if use_u16 { 5123 } else { 5125 }, ilen, "SCALAR")
+            acc_n += 1
+
+            if prims_b.len() > 0 {
+                prims_b.push_str(",")
+            }
+            prims_b.push_str("{\"attributes\":{\"POSITION\":")
+            prims_b.push_u64(a_pos)
+            prims_b.push_str(",\"NORMAL\":")
+            prims_b.push_u64(a_nrm)
+            prims_b.push_str(",\"TEXCOORD_0\":")
+            prims_b.push_u64(a_uv)
+            prims_b.push_str("},\"indices\":")
+            prims_b.push_u64(a_idx)
+            prims_b.push_str(",\"material\":")
+            prims_b.push_u64(sub.mat)
+            prims_b.push_str(",\"mode\":4}")
+        }
+        if pi > 0 {
+            meshes_out.push_str(",")
+            nodes_out.push_str(",")
+            scene_nodes.push_str(",")
+        }
+        meshes_out.push_str("{\"name\":\"")
+        meshes_out.push_str(parts[pi].name)
+        meshes_out.push_str("\",\"primitives\":[")
+        meshes_out.push_bytes(prims_b.view_of())
+        meshes_out.push_str("]}")
+        nodes_out.push_str("{\"name\":\"")
+        nodes_out.push_str(parts[pi].name)
+        nodes_out.push_str("\",\"mesh\":")
+        nodes_out.push_u64(pi)
+        nodes_out.push_str("}")
+        scene_nodes.push_u64(pi)
+    }
+
+    // Embed PNG images
+    let images_out = std.bytes.Bytes.new()
+    let textures_out = std.bytes.Bytes.new()
+    for ii in 0..pngs.len() {
+        let off_img = align_bin(mut bin)
+        bin.push_bytes(pngs[ii].view_of())
+        let bv_img = bv_n
+        add_bv(mut bvs_out, bv_n, off_img, bin.len() - off_img, 0)
+        bv_n += 1
+        if ii > 0 {
+            images_out.push_str(",")
+            textures_out.push_str(",")
+        }
+        images_out.push_str("{\"name\":\"Tex_")
+        images_out.push_u64(ii)
+        images_out.push_str("\",\"mimeType\":\"image/png\",\"bufferView\":")
+        images_out.push_u64(bv_img)
+        images_out.push_str("}")
+        textures_out.push_str("{\"sampler\":0,\"source\":")
+        textures_out.push_u64(ii)
+        textures_out.push_str("}")
+    }
+
+    while bin.len() % 4 != 0 {
+        bin.push_byte(0)
+    }
+
+    let j = std.bytes.Bytes.new()
+    j.push_str("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Blood 0.0.25 procedural safety shoe generator\"}")
+    j.push_str(",\"scene\":0,\"scenes\":[{\"name\":\"ZapatoAX2_Blood\",\"nodes\":[")
+    j.push_bytes(scene_nodes.view_of())
+    j.push_str("]}],\"nodes\":[")
+    j.push_bytes(nodes_out.view_of())
+    j.push_str("],\"meshes\":[")
+    j.push_bytes(meshes_out.view_of())
+    j.push_str("],\"materials\":[")
+    let mj = emit_materials_json(mats)
+    j.push_bytes(mj.view_of())
+    j.push_str("],\"textures\":[")
+    j.push_bytes(textures_out.view_of())
+    j.push_str("],\"images\":[")
+    j.push_bytes(images_out.view_of())
+    j.push_str("],\"samplers\":[{\"magFilter\":9729,\"minFilter\":9987,\"wrapS\":10497,\"wrapT\":10497}]")
+    j.push_str(",\"extensionsUsed\":[\"KHR_materials_specular\"]")
+    j.push_str(",\"bufferViews\":[")
+    j.push_bytes(bvs_out.view_of())
+    j.push_str("],\"accessors\":[")
+    j.push_bytes(acc_out.view_of())
+    j.push_str("],\"buffers\":[{\"byteLength\":")
+    j.push_u64(bin.len())
+    j.push_str("}]}")
+    while j.len() % 4 != 0 {
+        j.push_byte(32)
+    }
+
+    let total = 12 + 8 + j.len() + 8 + bin.len()
+    let out = std.bytes.Bytes.with_capacity(total)
+    out.push_u32_le(0x46546c67)
+    out.push_u32_le(2)
+    out.push_u32_le(total.to_u32())
+    out.push_u32_le(j.len().to_u32())
+    out.push_u32_le(0x4e4f534a)
+    out.push_bytes(j.view_of())
+    out.push_u32_le(bin.len().to_u32())
+    out.push_u32_le(0x004e4942)
+    out.push_bytes(bin.view_of())
+    out.into_vec()
+}
+

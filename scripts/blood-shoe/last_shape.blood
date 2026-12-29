@@ -1,0 +1,272 @@
+namespace blood_shoe
+
+pub const AXIS_Z: f64 = -0.03
+pub const Z_HEEL: f64 = -0.142
+pub const Z_TOE: f64 = 0.144
+pub const TAU_F: f64 = 6.283185307179586
+
+pub struct Last {
+    pub rb: Vec<f64>,
+    pub yb: Vec<f64>,
+    pub rt: Vec<f64>,
+    pub yt: Vec<f64>,
+    pub arc_u: Vec<f64>,
+    pub arc_s: Vec<f64>,
+}
+
+pub fn footprint_w(z: f64) -> f64 {
+    if z <= -0.112 {
+        let u = (z + 0.112) / 0.030
+        return 0.034 * maxf(1.0 - u * u, 0.0).sqrt()
+    }
+    if z >= 0.112 {
+        let u = (z - 0.112) / 0.032
+        return 0.048 * maxf(1.0 - u * u, 0.0).sqrt()
+    }
+    let knots: [f64] = [0.0340, 0.0385, 0.0415, 0.0445, 0.0480, 0.0520, 0.0512, 0.0480]
+    let t = (z + 0.112) / 0.224
+    catmull_clamped(knots, t)
+}
+
+pub fn ground_y(z: f64) -> f64 {
+    let th = clampf((-0.10 - z) / 0.042, 0.0, 1.0)
+    let tt = clampf((z - 0.085) / 0.059, 0.0, 1.0)
+    0.0075 * th * th + 0.0135 * tt * tt
+}
+
+pub fn sole_top_height(z: f64) -> f64 {
+    let s = clampf((z + 0.144) / 0.288, 0.0, 1.0)
+    let vals: [f64] = [0.036, 0.0365, 0.033, 0.0285, 0.026, 0.0255, 0.028, 0.0335, 0.040]
+    catmull_clamped(vals, s)
+}
+
+pub fn midsole_ref_w(z: f64) -> f64 {
+    footprint_w(z) * 1.05 + 0.0012
+}
+
+priv fn outside_plan(r: f64, sin_a: f64, cos_a: f64) -> bool {
+    let x = r * sin_a
+    let z = AXIS_Z + r * cos_a
+    if z >= Z_TOE || z <= Z_HEEL {
+        return true
+    }
+    x.abs() > footprint_w(z)
+}
+
+pub fn plan_ray_radius(a: f64) -> f64 {
+    ray_radius_plan(a)
+}
+
+priv fn ray_radius_plan(a: f64) -> f64 {
+    let sin_a = a.sin()
+    let cos_a = a.cos()
+    bisect_plan(0.0, 0.4, sin_a, cos_a, 0)
+}
+
+priv fn bisect_plan(l: f64, h: f64, sin_a: f64, cos_a: f64, it: u64) -> f64 {
+    if it >= 32 {
+        return 0.5 * (l + h)
+    }
+    let m = 0.5 * (l + h)
+    if outside_plan(m, sin_a, cos_a) {
+        bisect_plan(l, m, sin_a, cos_a, it + 1)
+    } else {
+        bisect_plan(m, h, sin_a, cos_a, it + 1)
+    }
+}
+
+pub fn last_build() -> Last {
+    let rt_half: Vec<f64> = []
+    let yt_half: Vec<f64> = []
+
+    let rb_half: Vec<f64> = []
+    let yb_half: Vec<f64> = []
+    for k in 0..9 {
+        let a = TAU_F * k.to_f64() / 16.0
+        let r0 = ray_radius_plan(a)
+        let zb = AXIS_Z + r0 * a.cos()
+        rb_half.push(maxf(r0 - 0.0010, 0.001))
+        yb_half.push(sole_top_height(zb) - 0.0012)
+    }
+    let rb_full: Vec<f64> = []
+    let yb_full: Vec<f64> = []
+    for k in 0..16 {
+        let idx = if k <= 8 { k } else { 16 - k }
+        rb_full.push(rb_half[idx])
+        yb_full.push(yb_half[idx])
+    }
+
+    // Cartesian opening rim control points (x, z), k=0 vamp nose .. k=8 heel collar back, mirrored for 9..15
+    let tx_half: [f64] = [0.0, 0.011, 0.0155, 0.0195, 0.0235, 0.0285, 0.0335, 0.0300, 0.0]
+    let tz_half: [f64] = [0.030, 0.016, 0.002, -0.014, -0.032, -0.052, -0.072, -0.095, -0.120]
+    let ys_full: [f64] = [0.077, 0.078, 0.081, 0.084, 0.088, 0.091, 0.092, 0.091, 0.105]
+
+    let tc_ctrl: Vec<V3> = []
+    for k in 0..16 {
+        let idx = if k <= 8 { k } else { 16 - k }
+        let sx = if k <= 8 { 1.0 } else { -1.0 }
+        tc_ctrl.push(v3(sx * tx_half[idx], 0.0, tz_half[idx]))
+    }
+    let poly: Vec<V2> = []
+    for i in 0..256 {
+        let p = catmull3_closed(tc_ctrl, i.to_f64() / 256.0)
+        poly.push(v2(p.x, p.z))
+    }
+
+    for k in 0..9 {
+        let a = TAU_F * k.to_f64() / 16.0
+        let rr = bisect_rim(0.0, 0.4, a.sin(), a.cos(), poly, 0)
+        rt_half.push(rr)
+        yt_half.push(ys_full[k])
+    }
+
+    let rt: Vec<f64> = []
+    let yt: Vec<f64> = []
+    for k in 0..16 {
+        let idx = if k <= 8 { k } else { 16 - k }
+        rt.push(rt_half[idx])
+        yt.push(yt_half[idx])
+    }
+
+    // Arc-length table along opening rim u in [0, 1]
+    let t_pre = Last {
+        rb: rb_full.clone(),
+        yb: yb_full.clone(),
+        rt: rt.clone(),
+        yt: yt.clone(),
+        arc_u: [],
+        arc_s: [],
+    }
+    let arc_u: Vec<f64> = []
+    let arc_s: Vec<f64> = []
+    arc_u.push(0.0)
+    arc_s.push(0.0)
+    let n_arc: u64 = 512
+    for i in 1..(n_arc + 1) {
+        let u0 = (i - 1).to_f64() / n_arc.to_f64()
+        let u1 = i.to_f64() / n_arc.to_f64()
+        let p0 = upper_pos(t_pre, u0, 1.0)
+        let p1 = upper_pos(t_pre, u1, 1.0)
+        arc_u.push(u1)
+        let prev_s = arc_s[i - 1]
+        arc_s.push(prev_s + vdist(p1, p0))
+    }
+
+    Last {
+        rb: rb_full,
+        yb: yb_full,
+        rt,
+        yt,
+        arc_u,
+        arc_s,
+    }
+}
+
+pub fn upper_pos(t: Last, u: f64, v: f64) -> V3 {
+    let un = u - u.floor()
+    let vv = clampf(v, 0.0, 1.0)
+    let a = TAU_F * un
+    let r_b = catmull_periodic(t.rb, un)
+    let y_b = catmull_periodic(t.yb, un)
+    let r_t = catmull_periodic(t.rt, un)
+    let y_t = catmull_periodic(t.yt, un)
+
+    let p1r = r_b - 0.0018
+    let p1y = y_b + 0.56 * (y_t - y_b)
+    let p2r = r_t + 0.0065
+    let p2y = y_t + 0.004
+    let r = bezier(r_b, p1r, p2r, r_t, vv)
+    let y = bezier(y_b, p1y, p2y, y_t, vv)
+    V3 {
+        x: r * a.sin(),
+        y,
+        z: AXIS_Z + r * a.cos(),
+    }
+}
+
+pub fn upper_nrm(t: Last, u: f64, v: f64) -> V3 {
+    let eu: f64 = 0.0005
+    let ev: f64 = 0.002
+    let u0 = u - eu
+    let u1 = u + eu
+    let v0 = maxf(v - ev, 0.0)
+    let v1 = minf(v + ev, 1.0)
+    let du = vsub(upper_pos(t, u1, v), upper_pos(t, u0, v))
+    let dv = vsub(upper_pos(t, u, v1), upper_pos(t, u, v0))
+    vnorm(vcross(du, dv))
+}
+
+priv fn rim_total_arc(t: Last) -> f64 {
+    t.arc_s[t.arc_s.len() - 1]
+}
+
+pub fn rim_u_at_arc(t: Last, d: f64) -> f64 {
+    let n = t.arc_u.len() - 1
+    if d <= 0.0 {
+        return 0.0
+    }
+    if d >= t.arc_s[n] {
+        return 1.0
+    }
+    let lo: u64 = 0
+    let hi: u64 = n
+    bisect_arc(t, lo, hi, d)
+}
+
+priv fn bisect_arc(t: Last, lo: u64, hi: u64, d: f64) -> f64 {
+    if hi <= lo + 1 {
+        let s0 = t.arc_s[lo]
+        let s1 = t.arc_s[hi]
+        let f = if s1 > s0 { (d - s0) / (s1 - s0) } else { 0.0 }
+        let u0 = t.arc_u[lo]
+        let u1 = t.arc_u[hi]
+        return u0 + (u1 - u0) * f
+    }
+    let mid = (lo + hi) / 2
+    if t.arc_s[mid] < d {
+        bisect_arc(t, mid, hi, d)
+    } else {
+        bisect_arc(t, lo, mid, d)
+    }
+}
+
+pub fn mirror_u(u: f64) -> f64 {
+    let un = u - u.floor()
+    1.0 - un
+}
+
+priv fn bisect_rim(l: f64, h: f64, sin_a: f64, cos_a: f64, poly: [V2], it: u64) -> f64 {
+    if it >= 40 {
+        return 0.5 * (l + h)
+    }
+    let m = 0.5 * (l + h)
+    let x = m * sin_a
+    let z = AXIS_Z + m * cos_a
+    if inside_poly(poly, x, z) {
+        bisect_rim(m, h, sin_a, cos_a, poly, it + 1)
+    } else {
+        bisect_rim(l, m, sin_a, cos_a, poly, it + 1)
+    }
+}
+
+pub fn inside_poly(pts: [V2], x: f64, y: f64) -> bool {
+    let hit = false
+    for i in 0..pts.len() {
+        let j = if i == 0 { pts.len() - 1 } else { i - 1 }
+        let xi = pts[i].x
+        let yi = pts[i].y
+        let xj = pts[j].x
+        let yj = pts[j].y
+        if (yi > y) != (yj > y) {
+            let x_int = (xj - xi) * (y - yi) / (yj - yi) + xi
+            if x < x_int {
+                hit = !hit
+            }
+        }
+    }
+    hit
+}
+
+pub fn wrap_u(u: f64) -> f64 {
+    u - u.floor()
+}

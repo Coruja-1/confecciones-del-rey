@@ -1,0 +1,474 @@
+namespace blood_shoe
+
+pub struct MeshBuf {
+    pub pos: Vec<V3>,
+    pub nrm: Vec<V3>,
+    pub uv: Vec<V2>,
+    pub idx: Vec<u64>,
+}
+
+pub struct SubMesh {
+    pub m: MeshBuf,
+    pub mat: u64,
+}
+
+pub struct Part {
+    pub name: str,
+    pub subs: Vec<SubMesh>,
+}
+
+pub fn mesh_new() -> MeshBuf {
+    MeshBuf {
+        pos: [],
+        nrm: [],
+        uv: [],
+        idx: [],
+    }
+}
+
+pub fn part1(name: str, move m: MeshBuf, mat: u64) -> Part {
+    m_ensure_uv_nondegenerate(mut m)
+    let subs: Vec<SubMesh> = []
+    subs.push(SubMesh { m: move m, mat })
+    Part { name: name.clone(), subs }
+}
+
+pub fn part2(name: str, move m0: MeshBuf, mat0: u64, move m1: MeshBuf, mat1: u64) -> Part {
+    m_ensure_uv_nondegenerate(mut m0)
+    m_ensure_uv_nondegenerate(mut m1)
+    let subs: Vec<SubMesh> = []
+    subs.push(SubMesh { m: move m0, mat: mat0 })
+    subs.push(SubMesh { m: move m1, mat: mat1 })
+    Part { name: name.clone(), subs }
+}
+
+pub fn m_ensure_uv_nondegenerate(mut m: MeshBuf) {
+    for t in 0..(m.idx.len() / 3) {
+        let ia = m.idx[t * 3]
+        let ib = m.idx[t * 3 + 1]
+        let ic = m.idx[t * 3 + 2]
+        let ua = m.uv[ia]
+        let ub = m.uv[ib]
+        let uc = m.uv[ic]
+        let area = (ub.x - ua.x) * (uc.y - ua.y) - (ub.y - ua.y) * (uc.x - ua.x)
+        if area.abs() < 1e-14 {
+            let p0 = m.pos[ia]
+            let p1 = m.pos[ib]
+            let p2 = m.pos[ic]
+            let n = vcross(vsub(p1, p0), vsub(p2, p0))
+            for vi in [ia, ib, ic] {
+                let p = m.pos[vi]
+                let uv = if n.y.abs() > n.x.abs() && n.y.abs() > n.z.abs() {
+                    v2(p.x * 25.0, p.z * 25.0)
+                } else if n.x.abs() > n.z.abs() {
+                    v2(p.z * 25.0, p.y * 25.0)
+                } else {
+                    v2(p.x * 25.0, p.y * 25.0)
+                }
+                m.uv[vi] = uv
+            }
+        }
+    }
+}
+
+pub fn m_add_vert(mut m: MeshBuf, p: V3, uv: V2) -> u64 {
+    let i = m.pos.len()
+    m.pos.push(p)
+    m.nrm.push(v3(0.0, 1.0, 0.0))
+    m.uv.push(uv)
+    i
+}
+
+pub fn m_add_tri(mut m: MeshBuf, a: u64, b: u64, c: u64) {
+    m.idx.push(a)
+    m.idx.push(b)
+    m.idx.push(c)
+}
+
+pub fn m_add_quad(mut m: MeshBuf, a: u64, b: u64, c: u64, d: u64) {
+    m_add_tri(mut m, a, b, c)
+    m_add_tri(mut m, a, c, d)
+}
+
+pub fn m_quad_oriented(mut m: MeshBuf, p0: V3, p1: V3, p2: V3, p3: V3, out_hint: V3, uvs: V2) {
+    let n = vcross(vsub(p1, p0), vsub(p2, p0))
+    let base = m.pos.len()
+    m_add_vert(mut m, p0, v2(0.0, 0.0))
+    if vdot(n, out_hint) >= 0.0 {
+        m_add_vert(mut m, p1, v2(uvs.x, 0.0))
+        m_add_vert(mut m, p2, uvs)
+        m_add_vert(mut m, p3, v2(0.0, uvs.y))
+    } else {
+        m_add_vert(mut m, p3, v2(uvs.x, 0.0))
+        m_add_vert(mut m, p2, uvs)
+        m_add_vert(mut m, p1, v2(0.0, uvs.y))
+    }
+    m_add_quad(mut m, base, base + 1, base + 2, base + 3)
+}
+
+pub fn m_tri_oriented(mut m: MeshBuf, p0: V3, p1: V3, p2: V3, out_hint: V3, uv0: V2, uv1: V2, uv2: V2) {
+    let n = vcross(vsub(p1, p0), vsub(p2, p0))
+    let base = m.pos.len()
+    m_add_vert(mut m, p0, uv0)
+    if vdot(n, out_hint) >= 0.0 {
+        m_add_vert(mut m, p1, uv1)
+        m_add_vert(mut m, p2, uv2)
+    } else {
+        m_add_vert(mut m, p2, uv2)
+        m_add_vert(mut m, p1, uv1)
+    }
+    m_add_tri(mut m, base, base + 1, base + 2)
+}
+
+pub fn m_emit_index_quad(mut m: MeshBuf, i0: u64, i1: u64, i2: u64, i3: u64, flip: bool) {
+    if flip {
+        m_add_quad(mut m, i0, i3, i2, i1)
+    } else {
+        m_add_quad(mut m, i0, i1, i2, i3)
+    }
+}
+
+pub fn m_emit_grid_idx(mut m: MeshBuf, base: u64, nx: u64, ny: u64, flip: bool) {
+    for y in 0..(ny - 1) {
+        for x in 0..(nx - 1) {
+            let a = base + y * nx + x
+            m_emit_index_quad(mut m, a, a + 1, a + nx + 1, a + nx, flip)
+        }
+    }
+}
+
+pub fn m_grid_flip(m: MeshBuf, base: u64, nx: u64, ny: u64, center_hint: V3) -> bool {
+    let xm = nx / 2
+    let ym = ny / 2
+    let i0 = base + ym * nx + xm
+    let i1 = base + ym * nx + (xm + 1)
+    let i2 = base + (ym + 1) * nx + xm
+    let p0 = m.pos[i0]
+    let p1 = m.pos[i1]
+    let p2 = m.pos[i2]
+    let n = vcross(vsub(p1, p0), vsub(p2, p0))
+    vdot(n, center_hint) < 0.0
+}
+
+pub fn m_emit_grid(mut m: MeshBuf, base: u64, nx: u64, ny: u64, center_hint: V3) {
+    let xm = nx / 2
+    let ym = ny / 2
+    let i0 = base + ym * nx + xm
+    let i1 = base + ym * nx + (xm + 1)
+    let i2 = base + (ym + 1) * nx + xm
+    let p0 = m.pos[i0]
+    let p1 = m.pos[i1]
+    let p2 = m.pos[i2]
+    let n = vcross(vsub(p1, p0), vsub(p2, p0))
+    let flip = vdot(n, center_hint) < 0.0
+    for y in 0..(ny - 1) {
+        for x in 0..(nx - 1) {
+            let a = base + y * nx + x
+            let b = a + 1
+            let c = a + nx
+            let d = c + 1
+            if flip {
+                m_add_quad(mut m, a, c, d, b)
+            } else {
+                m_add_quad(mut m, a, b, d, c)
+            }
+        }
+    }
+}
+
+priv fn pos_key(p: V3) -> u64 {
+    let qx = ((p.x * 100000.0).round().to_i64() + 1048576).to_u64()
+    let qy = ((p.y * 100000.0).round().to_i64() + 1048576).to_u64()
+    let qz = ((p.z * 100000.0).round().to_i64() + 1048576).to_u64()
+    (qx << 42) | (qy << 21) | qz
+}
+
+pub fn m_smooth_normals(mut m: MeshBuf, weld_pos: bool) {
+    let n = m.pos.len()
+    let acc: Vec<V3> = Vec.filled(n, v3(0.0, 0.0, 0.0))
+    for i in 0..(m.idx.len() / 3) {
+        let ia = m.idx[i * 3]
+        let ib = m.idx[i * 3 + 1]
+        let ic = m.idx[i * 3 + 2]
+        let fnr = vcross(vsub(m.pos[ib], m.pos[ia]), vsub(m.pos[ic], m.pos[ia]))
+        acc[ia] = vadd(acc[ia], fnr)
+        acc[ib] = vadd(acc[ib], fnr)
+        acc[ic] = vadd(acc[ic], fnr)
+    }
+    if weld_pos {
+        let sums = Map.new<u64, V3>()
+        for j in 0..n {
+            let k = pos_key(m.pos[j])
+            let prev = sums.lookup(k) ?? v3(0.0, 0.0, 0.0)
+            sums.insert(k, vadd(prev, acc[j]))
+        }
+        for t in 0..n {
+            let k = pos_key(m.pos[t])
+            let s = sums.lookup(k) ?? v3(0.0, 1.0, 0.0)
+            m.nrm[t] = vnorm(s)
+        }
+    } else {
+        for t in 0..n {
+            m.nrm[t] = vnorm(acc[t])
+        }
+    }
+}
+
+priv fn m_signed_volume(m: MeshBuf) -> f64 {
+    let v: f64 = 0.0
+    for i in 0..(m.idx.len() / 3) {
+        let p0 = m.pos[m.idx[i * 3]]
+        let p1 = m.pos[m.idx[i * 3 + 1]]
+        let p2 = m.pos[m.idx[i * 3 + 2]]
+        v += vdot(p0, vcross(p1, p2))
+    }
+    v / 6.0
+}
+
+pub fn m_flip_winding(mut m: MeshBuf) {
+    for i in 0..(m.idx.len() / 3) {
+        let b = m.idx[i * 3 + 1]
+        m.idx[i * 3 + 1] = m.idx[i * 3 + 2]
+        m.idx[i * 3 + 2] = b
+    }
+}
+
+pub fn m_ensure_positive_volume(mut m: MeshBuf) {
+    if m_signed_volume(m) < 0.0 {
+        m_flip_winding(mut m)
+    }
+}
+
+pub fn m_tube_along(mut m: MeshBuf, pts: [V3], radius: f64, squash: f64, radial: u64, caps: bool, v_per_m: f64) {
+    let np = pts.len()
+    if np < 2 {
+        return
+    }
+    let base = m.pos.len()
+    let arcs: Vec<f64> = []
+    arcs.push(0.0)
+    for i in 1..np {
+        let prev_a = arcs[arcs.len() - 1]
+        arcs.push(prev_a + vdist(pts[i], pts[i - 1]))
+    }
+
+    let t0n = vnorm(vsub(pts[1], pts[0]))
+    let ref_up = if t0n.y.abs() < 0.9 { v3(0.0, 1.0, 0.0) } else { v3(1.0, 0.0, 0.0) }
+    let n_init = vnorm(vcross(ref_up, t0n))
+    let n_arr: Vec<V3> = []
+    n_arr.push(n_init)
+
+    for i_ring in 0..np {
+        let t_vec = if i_ring == 0 {
+            vsub(pts[1], pts[0])
+        } else if i_ring == np - 1 {
+            vsub(pts[np - 1], pts[np - 2])
+        } else {
+            vsub(pts[i_ring + 1], pts[i_ring - 1])
+        }
+        let t = vnorm(t_vec)
+        let prev_n = n_arr[n_arr.len() - 1]
+        let proj = if i_ring == 0 { prev_n } else { vsub(prev_n, vscale(t, vdot(prev_n, t))) }
+        let nn = vnorm(proj)
+        n_arr.push(nn)
+        let b = vnorm(vcross(t, nn))
+        for k in 0..(radial + 1) {
+            let kk = if k == radial { 0 } else { k }
+            let ang = 6.283185307179586 * kk.to_f64() / radial.to_f64()
+            let off = vadd(vscale(b, ang.cos() * radius), vscale(nn, ang.sin() * radius * squash))
+            let p = vadd(pts[i_ring], off)
+            let u = kk.to_f64() / radial.to_f64()
+            m_add_vert(mut m, p, v2(u, arcs[i_ring] * v_per_m))
+        }
+    }
+
+    let cols = radial + 1
+    for r_i in 0..(np - 1) {
+        for k in 0..radial {
+            let a = base + r_i * cols + k
+            let b0 = a + 1
+            let c0 = base + (r_i + 1) * cols + k
+            let d0 = c0 + 1
+            m_add_quad(mut m, a, c0, d0, b0)
+        }
+    }
+
+    if caps {
+        let c_start = m_add_vert(mut m, pts[0], v2(0.5, 0.0))
+        let c_end = m_add_vert(mut m, pts[np - 1], v2(0.5, 1.0))
+        for k in 0..radial {
+            m_add_tri(mut m, c_start, base + k, base + k + 1)
+            let end_base = base + (np - 1) * cols
+            m_add_tri(mut m, c_end, end_base + k + 1, end_base + k)
+        }
+    }
+}
+
+pub fn m_tube_closed_loop(mut m: MeshBuf, pts: [V3], radius: f64, radial: u64) {
+    let np = pts.len()
+    if np < 3 {
+        return
+    }
+    let base = m.pos.len()
+    let t0n = vnorm(vsub(pts[1], pts[np - 1]))
+    let ref_up = if t0n.y.abs() < 0.9 { v3(0.0, 1.0, 0.0) } else { v3(1.0, 0.0, 0.0) }
+    let n_init = vnorm(vcross(ref_up, t0n))
+    let n_arr: Vec<V3> = []
+    n_arr.push(n_init)
+    for i_ring in 0..np {
+        let next_i = if i_ring + 1 < np { i_ring + 1 } else { 0 }
+        let prev_i = if i_ring > 0 { i_ring - 1 } else { np - 1 }
+        let t = vnorm(vsub(pts[next_i], pts[prev_i]))
+        let prev_n = n_arr[n_arr.len() - 1]
+        let nn = vnorm(vsub(prev_n, vscale(t, vdot(prev_n, t))))
+        n_arr.push(nn)
+        let b = vnorm(vcross(t, nn))
+        for k in 0..radial {
+            let ang = TAU_F * k.to_f64() / radial.to_f64()
+            let off = vadd(vscale(b, ang.cos() * radius), vscale(nn, ang.sin() * radius))
+            m_add_vert(mut m, vadd(pts[i_ring], off), v2(k.to_f64() / radial.to_f64(), i_ring.to_f64() / np.to_f64()))
+        }
+    }
+    for r_i in 0..np {
+        let rn = (r_i + 1) % np
+        for k in 0..radial {
+            let kn = (k + 1) % radial
+            let a = base + r_i * radial + k
+            let b0 = base + r_i * radial + kn
+            let c0 = base + rn * radial + k
+            let d0 = base + rn * radial + kn
+            m_add_quad(mut m, a, c0, d0, b0)
+        }
+    }
+}
+
+pub fn m_torus(mut m: MeshBuf, center: V3, axis: V3, major_r: f64, minor_r: f64, n_major: u64, n_minor: u64) {
+    let a_n = vnorm(axis)
+    let ref_u = if a_n.y.abs() < 0.9 { v3(0.0, 1.0, 0.0) } else { v3(1.0, 0.0, 0.0) }
+    let e1 = vnorm(vcross(ref_u, a_n))
+    let e2 = vnorm(vcross(a_n, e1))
+    let base = m.pos.len()
+    for i in 0..(n_major + 1) {
+        let u = (i % n_major).to_f64() / n_major.to_f64()
+        let th = 6.283185307179586 * u
+        let dir = vadd(vscale(e1, th.cos()), vscale(e2, th.sin()))
+        let ring_c = vadd(center, vscale(dir, major_r))
+        for j in 0..(n_minor + 1) {
+            let v = (j % n_minor).to_f64() / n_minor.to_f64()
+            let ph = 6.283185307179586 * v
+            let off = vadd(vscale(dir, minor_r * ph.cos()), vscale(a_n, minor_r * ph.sin()))
+            m_add_vert(mut m, vadd(ring_c, off), v2(u, v))
+        }
+    }
+    for ii in 0..n_major {
+        for jj in 0..n_minor {
+            let r0 = base + ii * (n_minor + 1) + jj
+            let r1 = r0 + 1
+            let c0 = base + (ii + 1) * (n_minor + 1) + jj
+            let c1 = c0 + 1
+            m_add_quad(mut m, r0, c0, c1, r1)
+        }
+    }
+}
+
+pub fn m_disc(mut m: MeshBuf, center: V3, axis: V3, radius: f64, nseg: u64) {
+    let a_n = vnorm(axis)
+    let ref_u = if a_n.y.abs() < 0.9 { v3(0.0, 1.0, 0.0) } else { v3(1.0, 0.0, 0.0) }
+    let e1 = vnorm(vcross(ref_u, a_n))
+    let e2 = vnorm(vcross(a_n, e1))
+    for k in 0..nseg {
+        let a0 = 6.283185307179586 * k.to_f64() / nseg.to_f64()
+        let a1 = 6.283185307179586 * (k + 1).to_f64() / nseg.to_f64()
+        let p1 = vadd(center, vscale(vadd(vscale(e1, a0.cos()), vscale(e2, a0.sin())), radius))
+        let p2 = vadd(center, vscale(vadd(vscale(e1, a1.cos()), vscale(e2, a1.sin())), radius))
+        m_tri_oriented(mut m, center, p1, p2, a_n, v2(0.5, 0.5), v2(1.0, 0.5), v2(0.5, 1.0))
+    }
+}
+
+priv fn lug_ring(hx: f64, hz: f64, ch: f64) -> Vec<V2> {
+    let c = clampf(ch, 0.0002, hx * 0.45)
+    let cz = clampf(ch, 0.0002, hz * 0.45)
+    let pts: Vec<V2> = []
+    pts.push(v2(-hx + c, -hz))
+    pts.push(v2(hx - c, -hz))
+    pts.push(v2(hx, -hz + cz))
+    pts.push(v2(hx, hz - cz))
+    pts.push(v2(hx - c, hz))
+    pts.push(v2(-hx + c, hz))
+    pts.push(v2(-hx, hz - cz))
+    pts.push(v2(-hx, -hz + cz))
+    pts
+}
+
+priv fn rot_xz(p: V2, yaw: f64) -> V2 {
+    let c = yaw.cos()
+    let s = yaw.sin()
+    v2(p.x * c - p.y * s, p.x * s + p.y * c)
+}
+
+pub fn m_lug(mut m: MeshBuf, cx: f64, cz: f64, hx: f64, hz: f64, lift: f64, yaw: f64, bevel: f64) {
+    let r0_local = lug_ring(hx * 0.96, hz * 0.96, bevel * 0.8)
+    let r1_local = lug_ring(hx, hz, bevel)
+    let inset = minf(bevel * 0.8, hx * 0.3)
+    let r2_local = lug_ring(minf(hx, hx - inset), minf(hz, hz - inset), bevel * 0.8)
+
+    let ring0: Vec<V3> = []
+    let ring1: Vec<V3> = []
+    let ring2: Vec<V3> = []
+    for k in 0..8 {
+        let p0 = rot_xz(r0_local[k], yaw)
+        let p1 = rot_xz(r1_local[k], yaw)
+        let p2 = rot_xz(r2_local[k], yaw)
+        let y0 = ground_y(cz + p0.y)
+        let y1 = ground_y(cz + p1.y) + lift
+        let y2 = ground_y(cz + p2.y) + lift
+        ring0.push(v3(cx + p0.x, y0, cz + p0.y))
+        ring1.push(v3(cx + p1.x, y1 - bevel * 0.5, cz + p1.y))
+        ring2.push(v3(cx + p2.x, y2, cz + p2.y))
+    }
+
+    for k in 0..8 {
+        let kn = (k + 1) % 8
+        let mid_x = (ring0[k].x + ring1[kn].x) * 0.5 - cx
+        let mid_z = (ring0[k].z + ring1[kn].z) * 0.5 - cz
+        let out1 = v3(mid_x, 0.0, mid_z)
+        m_quad_oriented(mut m, ring0[k], ring0[kn], ring1[kn], ring1[k], out1, v2(0.0, 0.0))
+        m_quad_oriented(mut m, ring1[k], ring1[kn], ring2[kn], ring2[k], out_up_bevel(ring2[k], ring2[kn], cx, cz), v2(0.0, 0.0))
+        m_tri_oriented(mut m, v3(cx, ground_y(cz) + lift, cz), ring2[k], ring2[kn], v3(0.0, 1.0, 0.0), v2(0.5, 0.5), v2(0.0, 0.0), v2(1.0, 0.0))
+        m_tri_oriented(mut m, v3(cx, ground_y(cz), cz), ring0[k], ring0[kn], v3(0.0, -1.0, 0.0), v2(0.5, 0.5), v2(0.0, 0.0), v2(1.0, 0.0))
+    }
+}
+
+priv fn out_up_bevel(a: V3, b: V3, cx: f64, cz: f64) -> V3 {
+    v3(((a.x + b.x) * 0.5 - cx) * 0.4, 1.0, ((a.z + b.z) * 0.5 - cz) * 0.4)
+}
+
+pub fn m_oval_ring(mut m: MeshBuf, cx: f64, cz: f64, rx_out: f64, rz_out: f64, rx_in: f64, rz_in: f64, y_bot: f64, y_top: f64, nseg: u64) {
+    for i in 0..nseg {
+        let a0 = 6.283185307179586 * i.to_f64() / nseg.to_f64()
+        let a1 = 6.283185307179586 * (i + 1).to_f64() / nseg.to_f64()
+        let o0t = v3(cx + rx_out * a0.cos(), y_top, cz + rz_out * a0.sin())
+        let o1t = v3(cx + rx_out * a1.cos(), y_top, cz + rz_out * a1.sin())
+        let i0t = v3(cx + rx_in * a0.cos(), y_top, cz + rz_in * a0.sin())
+        let i1t = v3(cx + rx_in * a1.cos(), y_top, cz + rz_in * a1.sin())
+        let o0b = v3(o0t.x, y_bot, o0t.z)
+        let o1b = v3(o1t.x, y_bot, o1t.z)
+        let i0b = v3(i0t.x, y_bot, i0t.z)
+        let i1b = v3(i1t.x, y_bot, i1t.z)
+        m_quad_oriented(mut m, o0t, o1t, i1t, i0t, v3(0.0, 1.0, 0.0), v2(1.0, 0.0))
+        m_quad_oriented(mut m, o0b, o0t, o1t, o1b, v3(a0.cos(), 0.0, a0.sin()), v2(0.0, 1.0))
+        m_quad_oriented(mut m, i0b, i1b, i1t, i0t, v3(-a0.cos(), 0.0, -a0.sin()), v2(0.0, 1.0))
+        m_quad_oriented(mut m, i0b, o0b, o1b, i1b, v3(0.0, -1.0, 0.0), v2(1.0, 0.0))
+    }
+}
+
+pub fn m_oval_disc(mut m: MeshBuf, cx: f64, cz: f64, rx: f64, rz: f64, y_top: f64, nseg: u64) {
+    for i in 0..nseg {
+        let a0 = 6.283185307179586 * i.to_f64() / nseg.to_f64()
+        let a1 = 6.283185307179586 * (i + 1).to_f64() / nseg.to_f64()
+        let p0 = v3(cx, y_top, cz)
+        let p1 = v3(cx + rx * a0.cos(), y_top, cz + rz * a0.sin())
+        let p2 = v3(cx + rx * a1.cos(), y_top, cz + rz * a1.sin())
+        m_tri_oriented(mut m, p0, p1, p2, v3(0.0, 1.0, 0.0), v2(0.5, 0.5), v2(0.0, 0.0), v2(1.0, 0.0))
+    }
+}

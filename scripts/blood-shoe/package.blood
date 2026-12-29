@@ -1,0 +1,5 @@
+Package {
+    name: "blood_shoe"
+    version: "0.1.0"
+    entry: "blood_shoe.main"
+}
