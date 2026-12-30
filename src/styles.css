@@ -3324,11 +3324,14 @@ a.contact-card:hover {
   .area-tab svg {
     display: none;
   }
-  .area-tab:hover {
+  .area-tab:hover:not([data-state="active"]) {
     background: var(--paper);
   }
-  .area-tab[data-state="active"] {
+  .area-tab[data-state="active"],
+  .area-tab[data-state="active"]:hover {
+    background: var(--navy);
     border-color: var(--navy);
+    color: #fff;
   }
   .area-panel {
     padding: 16px;
