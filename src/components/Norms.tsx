@@ -1,18 +1,21 @@
 import { ArrowUpRight, Eye, Footprints, Info, ShieldCheck, Sun } from 'lucide-react';
 import { TextAnimate } from '@/components/magic/TextAnimate';
-import { NORMS } from '@/data/content';
+import { useI18n } from '@/lib/i18n';
 
 const NORM_GROUPS = [
-  { id: 'visibilidad', title: 'Alta visibilidad', Icon: Eye },
-  { id: 'tela', title: 'Tela y protección UV', Icon: Sun },
-  { id: 'calzado', title: 'Calzado de seguridad', Icon: Footprints },
-  { id: 'certificacion', title: 'Protección eléctrica y certificación', Icon: ShieldCheck },
+  { id: 'visibilidad', Icon: Eye },
+  { id: 'tela', Icon: Sun },
+  { id: 'calzado', Icon: Footprints },
+  { id: 'certificacion', Icon: ShieldCheck },
 ] as const;
 
 export function Norms() {
+  const { t } = useI18n();
+  const copy = t.norms;
   const groups = NORM_GROUPS.map((group) => ({
     ...group,
-    norms: NORMS.filter((norm) => norm.group === group.id),
+    title: copy.groups[group.id] ?? group.id,
+    norms: copy.items.filter((norm) => norm.group === group.id),
   }));
 
   return (
@@ -20,11 +23,12 @@ export function Norms() {
       <div className="wrap">
         <div className="section-head norms-head">
           <h2 className="section-title" id="norms-title">
-            <TextAnimate text="Normas de seguridad de nuestros productos" />
+            <TextAnimate key={copy.title} text={copy.title} />
           </h2>
           <p className="section-lead">
             <TextAnimate
-              text="Estas son las normas y certificaciones que indican las fichas técnicas del catálogo. Elige un producto para ver su ficha."
+              key={copy.lead}
+              text={copy.lead}
               variant="slideUp"
               by="text"
               delay={0.1}
@@ -42,7 +46,7 @@ export function Norms() {
                 </span>
                 <div>
                   <h3>{title}</h3>
-                  <span className="norm-group-count">{norms.length} normas</span>
+                  <span className="norm-group-count">{copy.count(norms.length)}</span>
                 </div>
               </header>
 
@@ -57,7 +61,7 @@ export function Norms() {
                             className="norm-product"
                             href={link.href}
                             key={link.href + link.label}
-                            aria-label={`Ver ficha de ${link.label}`}
+                            aria-label={copy.linkAria(link.label)}
                           >
                             {link.label}
                             <ArrowUpRight aria-hidden="true" />
@@ -75,10 +79,7 @@ export function Norms() {
 
         <p className="norm-note">
           <Info aria-hidden="true" />
-          <span>
-            Pide la ficha técnica y los certificados vigentes de cada producto antes de adjudicar o comprar, sobre todo
-            si tu licitación exige una norma específica.
-          </span>
+          <span>{copy.note}</span>
         </p>
       </div>
     </section>

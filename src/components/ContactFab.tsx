@@ -2,45 +2,48 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowUpRight, Mail, MessageCircle, Phone, X } from 'lucide-react';
 import { CONTACT } from '@/data/content';
-
-const CONTACT_ITEMS = [
-  {
-    id: 'whatsapp',
-    label: 'WhatsApp',
-    detail: CONTACT.phoneDisplay,
-    href: `https://wa.me/${CONTACT.phoneRaw}`,
-    icon: MessageCircle,
-    external: true,
-    accent: true,
-  },
-  {
-    id: 'email',
-    label: 'Correo',
-    detail: CONTACT.email,
-    href: `mailto:${CONTACT.email}`,
-    icon: Mail,
-    external: false,
-    accent: false,
-  },
-  {
-    id: 'phone',
-    label: 'Teléfono',
-    detail: CONTACT.phoneDisplay,
-    href: `tel:+${CONTACT.phoneRaw}`,
-    icon: Phone,
-    external: false,
-    accent: false,
-  },
-] as const;
+import { useI18n } from '@/lib/i18n';
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
 export function ContactFab() {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
+  const { t } = useI18n();
+  const copy = t.contactFab;
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const contactItems = [
+    {
+      id: 'whatsapp',
+      label: 'WhatsApp',
+      detail: CONTACT.phoneDisplay,
+      href: `https://wa.me/${CONTACT.phoneRaw}`,
+      icon: MessageCircle,
+      external: true,
+      accent: true,
+    },
+    {
+      id: 'email',
+      label: copy.email,
+      detail: CONTACT.email,
+      href: `mailto:${CONTACT.email}`,
+      icon: Mail,
+      external: false,
+      accent: false,
+    },
+    {
+      id: 'phone',
+      label: copy.phone,
+      detail: CONTACT.phoneDisplay,
+      href: `tel:+${CONTACT.phoneRaw}`,
+      icon: Phone,
+      external: false,
+      accent: false,
+    },
+  ] as const;
 
   useEffect(() => {
     if (!open) return;
@@ -99,7 +102,7 @@ export function ContactFab() {
         ref={triggerRef}
         className="contact-fab-trigger"
         type="button"
-        aria-label={open ? 'Cerrar contacto rápido' : 'Abrir contacto rápido'}
+        aria-label={open ? copy.closeAria : copy.openAria}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls="contact-fab-menu"
@@ -127,16 +130,16 @@ export function ContactFab() {
             ref={menuRef}
             className="contact-fab-menu"
             role="menu"
-            aria-label="Contacto directo"
+            aria-label={copy.menuAria}
             onKeyDown={onMenuKeyDown}
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.88, borderRadius: 28 }}
             animate={reduce ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1, borderRadius: 14 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.9, borderRadius: 28 }}
             transition={reduce ? { duration: 0.12 } : { type: 'spring', stiffness: 420, damping: 30, mass: 0.8 }}
           >
-            <span className="contact-fab-menu-label">Contacto directo</span>
+            <span className="contact-fab-menu-label">{copy.menuLabel}</span>
 
-            {CONTACT_ITEMS.map((item, index) => {
+            {contactItems.map((item, index) => {
               const Icon = item.icon;
               return (
                 <motion.a

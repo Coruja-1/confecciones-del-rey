@@ -4,6 +4,7 @@ import { BorderBeam } from '@/components/magic/BorderBeam';
 import { TextAnimate } from '@/components/magic/TextAnimate';
 import { ContactFab } from '@/components/ContactFab';
 import { Header } from '@/components/Header';
+import { I18nProvider, useI18n } from '@/lib/i18n';
 import { QuoteProvider, useQuote } from '@/lib/quote-context';
 import { useTheme } from '@/lib/theme';
 import { useSmoothScroll } from '@/lib/use-smooth-scroll';
@@ -21,6 +22,8 @@ const FRAME_IMAGES = [
 ].map((name) => withBase(`/assets/3d/360_images/${name}`));
 
 function Product360() {
+  const { t } = useI18n();
+  const copy = t.demo.stage;
   const [frameIndex, setFrameIndex] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [autoRotate, setAutoRotate] = useState(true);
@@ -86,8 +89,8 @@ function Product360() {
       <div
         className={`stage stage-360${dragging ? ' is-dragging' : ''}`}
         role="group"
-        aria-roledescription="vista 360"
-        aria-label="Zapato AX2 ActiveX, vista 360 grados. Arrastra horizontalmente o usa las flechas para girar."
+        aria-roledescription={copy.roleDescription}
+        aria-label={copy.aria}
         tabIndex={0}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -98,12 +101,12 @@ function Product360() {
       >
         <span className="stage-badge">
           <i aria-hidden="true" />
-          Vista 360°
+          {copy.badge}
         </span>
         <img
           className="stage-img"
           src={FRAME_IMAGES[frameIndex]}
-          alt="Zapato AX2 ActiveX de seguridad en vista 360"
+          alt={copy.imageAlt}
           width={1024}
           height={1024}
           draggable={false}
@@ -112,7 +115,7 @@ function Product360() {
         <button
           className="stage-arrow stage-arrow--prev"
           type="button"
-          aria-label="Girar a la izquierda"
+          aria-label={copy.prevAria}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => turn(-1)}
         >
@@ -121,7 +124,7 @@ function Product360() {
         <button
           className="stage-arrow stage-arrow--next"
           type="button"
-          aria-label="Girar a la derecha"
+          aria-label={copy.nextAria}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => turn(1)}
         >
@@ -129,7 +132,7 @@ function Product360() {
         </button>
         <span className="stage-hint">
           <RotateCw size={14} aria-hidden="true" />
-          Arrastra para girar
+          {copy.hint}
         </span>
       </div>
     </BorderBeam>
@@ -139,12 +142,14 @@ function Product360() {
 function DemoContent() {
   const { theme, toggleTheme } = useTheme();
   const { openQuote } = useQuote();
+  const { t } = useI18n();
+  const copy = t.demo;
   useSmoothScroll();
 
   return (
     <div className="demo-page">
       <a className="skip-link" href="#demo-main">
-        Saltar al contenido
+        {copy.skip}
       </a>
       <Header theme={theme} toggleTheme={toggleTheme} home={false} />
 
@@ -153,15 +158,16 @@ function DemoContent() {
           <div className="demo-copy">
             <a className="back-link" href={withBase('/#catalogo')}>
               <ArrowLeft aria-hidden="true" />
-              Volver al catálogo
+              {copy.back}
             </a>
             <h1>
-              <TextAnimate text="Zapato AX2 ActiveX" />
+              <TextAnimate key={copy.title} text={copy.title} />
             </h1>
-            <p className="demo-code">Código 104-20-017 · Marca ActiveX</p>
+            <p className="demo-code">{copy.code}</p>
             <p className="demo-desc">
               <TextAnimate
-                text="Calzado de seguridad de alto rendimiento, diseñado para dar protección, confort y durabilidad en ambientes exigentes."
+                key={copy.description}
+                text={copy.description}
                 variant="slideUp"
                 by="text"
                 delay={0.1}
@@ -170,10 +176,11 @@ function DemoContent() {
             </p>
 
             <div className="demo-tags">
-              <span className="tag">Puntera y plantilla de acero</span>
-              <span className="tag">Tejido Flyknit</span>
-              <span className="tag">Aislante eléctrico</span>
-              <span className="tag">ISP EPP 6016</span>
+              {copy.tags.map((tag) => (
+                <span className="tag" key={tag}>
+                  {tag}
+                </span>
+              ))}
             </div>
 
             <div className="demo-actions">
@@ -182,18 +189,16 @@ function DemoContent() {
                 type="button"
                 onClick={() => openQuote({ productId: 'zap_ax2' })}
               >
-                Cotizar este producto
+                {copy.quote}
                 <ArrowRight aria-hidden="true" />
               </button>
               <a className="text-link" href={withBase('/#catalogo')}>
-                Ver ficha técnica
+                {copy.viewSheet}
               </a>
             </div>
 
             <hr className="demo-divider" />
-            <p className="demo-cert">
-              Normativa: CE EN ISO 20345:2022+A1:2024 · ASTM F2413-24 · ISP EPP 6016.
-            </p>
+            <p className="demo-cert">{copy.cert}</p>
           </div>
 
           <Product360 />
@@ -202,8 +207,8 @@ function DemoContent() {
 
       <footer className="demo-footer">
         <div className="wrap">
-          <span>© 2026 Confecciones del Rey · Vista 360</span>
-          <a href={withBase('/#catalogo')}>Volver al catálogo</a>
+          <span>{copy.footerCopyright}</span>
+          <a href={withBase('/#catalogo')}>{copy.back}</a>
         </div>
       </footer>
 
@@ -214,8 +219,10 @@ function DemoContent() {
 
 export default function DemoPage() {
   return (
-    <QuoteProvider>
-      <DemoContent />
-    </QuoteProvider>
+    <I18nProvider>
+      <QuoteProvider>
+        <DemoContent />
+      </QuoteProvider>
+    </I18nProvider>
   );
 }

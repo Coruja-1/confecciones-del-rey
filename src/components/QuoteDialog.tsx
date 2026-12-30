@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { ArrowRight, Check, FileText, Mail, MessageCircle, Plus, X } from 'lucide-react';
-import { allProducts, type Product } from '@/data/catalog';
-import { CONTACT, QUOTE_INCLUDES, RFQ_AREAS } from '@/data/content';
+import type { Product } from '@/data/catalog';
+import { CONTACT } from '@/data/content';
+import { useI18n } from '@/lib/i18n';
 import type { QuoteRequest } from '@/lib/quote-context';
+import { useCatalog } from '@/lib/use-catalog';
 
 interface QuoteDialogProps {
   open: boolean;
@@ -32,6 +34,9 @@ function totalUnits(items: QuoteItem[]) {
 }
 
 export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
+  const { t } = useI18n();
+  const copy = t.quoteDialog;
+  const { products: allProducts } = useCatalog();
   const [empresa, setEmpresa] = useState('');
   const [contacto, setContacto] = useState('');
   const [area, setArea] = useState('');
@@ -69,7 +74,7 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
     const fallback = allProducts.find((p) => p.id !== request?.productId)?.id ?? allProducts[0]?.id ?? '';
     setSelectedProduct(fallback);
     setToast(null);
-  }, [open, request]);
+  }, [open, request, allProducts]);
 
   useEffect(() => {
     if (!open) return;
@@ -83,9 +88,9 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
     };
   }, []);
 
-  const productMap = useMemo(() => new Map(allProducts.map((p) => [p.id, p])), []);
+  const productMap = useMemo(() => new Map(allProducts.map((p) => [p.id, p])), [allProducts]);
   const total = totalUnits(items);
-  const itemCountLabel = `${items.length} ${items.length === 1 ? 'producto agregado' : 'productos agregados'}`;
+  const itemCountLabel = copy.itemCount(items.length);
 
   const showToast = (message: string) => {
     setToast(message);
@@ -120,19 +125,20 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
   const clearProducts = () => setItems([]);
 
   const buildMessage = () => {
+    const m = copy.message;
     const lines: string[] = [
-      'Hola, quiero cotizar un kit corporativo para mi empresa.',
+      m.greeting,
       '',
-      `Empresa: ${empresa.trim()}`,
-      `Contacto (nombre, email o teléfono): ${contacto.trim()}`,
-      `Área: ${area || 'Por definir'}`,
-      `Fecha requerida: ${fecha.trim() || 'Por definir'}`,
-      `Observaciones: ${observaciones.trim() || 'Sin observaciones'}`,
+      `${m.company} ${empresa.trim()}`,
+      `${m.contact} ${contacto.trim()}`,
+      `${m.area} ${area || m.toDefine}`,
+      `${m.date} ${fecha.trim() || m.toDefine}`,
+      `${m.observations} ${observaciones.trim() || m.noObservations}`,
       '',
-      'Productos:',
+      m.products,
     ];
     if (!items.length) {
-      lines.push('- Por definir');
+      lines.push(`- ${m.toDefine}`);
     }
     for (const item of items) {
       const product = productMap.get(item.productId);
@@ -140,18 +146,18 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
       lines.push(`- ${product.title} (${product.code})`);
       const sizes = sizesForProduct(product);
       const filled = sizes.filter((size) => (item.qty[size] ?? 0) > 0).map((size) => `${size}: ${item.qty[size]}`);
-      lines.push(filled.length ? `  Tallas: ${filled.join(', ')}` : '  Cantidades por confirmar');
+      lines.push(filled.length ? `  ${m.sizes} ${filled.join(', ')}` : `  ${m.confirmQty}`);
     }
     if (items.length) {
-      lines.push('', `Total unidades: ${total}`);
+      lines.push('', `${m.total} ${total}`);
     }
     return lines.join('\n');
   };
 
   const validate = () => {
     const next: { empresa?: string; contacto?: string } = {};
-    if (!empresa.trim()) next.empresa = 'Ingresa el nombre de la empresa.';
-    if (!contacto.trim()) next.contacto = 'Ingresa un nombre, email o teléfono.';
+    if (!empresa.trim()) next.empresa = copy.companyError;
+    if (!contacto.trim()) next.contacto = copy.contactError;
     setErrors(next);
     if (next.empresa) {
       empresaRef.current?.focus();
@@ -172,7 +178,7 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
 
   const sendEmail = () => {
     if (!validate()) return;
-    const subject = encodeURIComponent('Cotización de kit corporativo — Confecciones del Rey');
+    const subject = encodeURIComponent(copy.subject);
     const body = encodeURIComponent(buildMessage());
     window.location.href = `mailto:${CONTACT.email}?subject=${subject}&body=${body}`;
   };
@@ -181,9 +187,9 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
     const text = buildMessage();
     try {
       await navigator.clipboard.writeText(text);
-      showToast('Cotización copiada al portapapeles');
+      showToast(copy.toastCopied);
     } catch {
-      showToast('No se pudo copiar. Selecciona el mensaje manualmente.');
+      showToast(copy.toastCopyFail);
     }
   };
 
@@ -212,20 +218,19 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
             <div className="rfq-head">
               <div>
                 <Dialog.Title asChild>
-                  <h2>Armar cotización paso a paso</h2>
+                  <h2>{copy.title}</h2>
                 </Dialog.Title>
                 <Dialog.Description asChild>
                   <p className="rfq-sub" id="rfq-description">
-                    Completa tus datos y elige productos con cantidad por talla. Armamos un solo mensaje para enviar por
-                    WhatsApp o correo, o copiar.
+                    {copy.description}
                   </p>
                 </Dialog.Description>
                 <p className="rfq-required-note">
-                  Los campos marcados con <span className="req">*</span> son obligatorios.
+                  {copy.requiredPrefix} <span className="req">*</span> {copy.requiredSuffix}
                 </p>
               </div>
               <Dialog.Close asChild>
-                <button className="rfq-close" type="button" aria-label="Cerrar cotización">
+                <button className="rfq-close" type="button" aria-label={copy.closeAria}>
                   <X size={16} aria-hidden="true" />
                 </button>
               </Dialog.Close>
@@ -236,7 +241,7 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
                 <div className="field-row">
                   <div className="field">
                     <label htmlFor="rfq-empresa">
-                      Empresa <span className="req" aria-hidden="true">*</span>
+                      {copy.companyLabel} <span className="req" aria-hidden="true">*</span>
                     </label>
                     <input
                       ref={empresaRef}
@@ -245,7 +250,7 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
                       required
                       aria-required="true"
                       autoComplete="organization"
-                      placeholder="Nombre de la empresa"
+                      placeholder={copy.companyPlaceholder}
                       value={empresa}
                       onChange={(event) => {
                         setEmpresa(event.target.value);
@@ -262,7 +267,7 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
                   </div>
                   <div className="field">
                     <label htmlFor="rfq-contacto">
-                      Contacto <span className="req" aria-hidden="true">*</span>
+                      {copy.contactLabel} <span className="req" aria-hidden="true">*</span>
                     </label>
                     <input
                       ref={contactoRef}
@@ -271,7 +276,7 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
                       required
                       aria-required="true"
                       autoComplete="name"
-                      placeholder="Nombre, email o teléfono"
+                      placeholder={copy.contactPlaceholder}
                       value={contacto}
                       onChange={(event) => {
                         setContacto(event.target.value);
@@ -290,10 +295,10 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
 
                 <div className="field-row">
                   <div className="field">
-                    <label htmlFor="rfq-area">Área</label>
+                    <label htmlFor="rfq-area">{copy.areaLabel}</label>
                     <select id="rfq-area" name="area" value={area} onChange={(event) => setArea(event.target.value)}>
-                      <option value="">Selecciona un área</option>
-                      {RFQ_AREAS.map((option) => (
+                      <option value="">{copy.areaPlaceholder}</option>
+                      {t.rfqAreas.map((option) => (
                         <option key={option} value={option}>
                           {option}
                         </option>
@@ -301,7 +306,7 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
                     </select>
                   </div>
                   <div className="field">
-                    <label htmlFor="rfq-fecha">Fecha requerida</label>
+                    <label htmlFor="rfq-fecha">{copy.dateLabel}</label>
                     <input
                       id="rfq-fecha"
                       name="fecha"
@@ -313,11 +318,11 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
                 </div>
 
                 <div className="field">
-                  <label htmlFor="rfq-observaciones">Observaciones</label>
+                  <label htmlFor="rfq-observaciones">{copy.observationsLabel}</label>
                   <textarea
                     id="rfq-observaciones"
                     name="observaciones"
-                    placeholder="Turno, comuna de entrega, detalles del bordado…"
+                    placeholder={copy.observationsPlaceholder}
                     value={observaciones}
                     onChange={(event) => setObservaciones(event.target.value)}
                   />
@@ -326,13 +331,13 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
                 <hr className="rfq-divider" />
 
                 <div className="rfq-products-head">
-                  <h3>Productos y cantidades por talla</h3>
+                  <h3>{copy.productsTitle}</h3>
                   <span className="rfq-products-count">{itemCountLabel}</span>
                 </div>
 
                 <div className="rfq-add-row">
                   <label htmlFor="rfq-product-select" className="sr-only" style={{ position: 'absolute', left: -9999 }}>
-                    Producto
+                    {copy.productSelectSr}
                   </label>
                   <select
                     id="rfq-product-select"
@@ -346,14 +351,12 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
                     ))}
                   </select>
                   <button className="btn btn-navy btn-sm" type="button" onClick={addProduct}>
-                    <Plus size={14} aria-hidden="true" /> Agregar
+                    <Plus size={14} aria-hidden="true" /> {copy.add}
                   </button>
                 </div>
 
                 {items.length === 0 ? (
-                  <div className="rfq-empty">
-                    Aún no agregaste productos. Elige uno arriba o abre la cotización desde una ficha del catálogo.
-                  </div>
+                  <div className="rfq-empty">{copy.empty}</div>
                 ) : (
                   items.map((item) => {
                     const product = productMap.get(item.productId);
@@ -369,12 +372,12 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
                             <p className="rfq-item-code">{product.code}</p>
                           </div>
                           <button className="rfq-remove" type="button" onClick={() => removeItem(product.id)}>
-                            Quitar
+                            {copy.remove}
                           </button>
                         </div>
                         <div className="rfq-size-head">
-                          <span>{isShoes ? 'Tallas (EU)' : 'Tallas por cantidad'}</span>
-                          <span>{units > 0 ? `${units} unidades` : 'Sin cantidades'}</span>
+                          <span>{isShoes ? copy.sizesEu : copy.sizesQty}</span>
+                          <span>{units > 0 ? copy.units(units) : copy.noQty}</span>
                         </div>
                         <div className={`rfq-sizes${isShoes ? ' is-shoes' : ''}`}>
                           {sizes.map((size) => (
@@ -386,7 +389,7 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
                                 min={0}
                                 max={9999}
                                 placeholder="0"
-                                aria-label={`${product.title}, talla ${size}`}
+                                aria-label={copy.sizeAria(product.title, size)}
                                 value={item.qty[size] ?? ''}
                                 onChange={(event) => setQty(product.id, size, event.target.value)}
                               />
@@ -401,25 +404,23 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
                 <div className="rfq-links">
                   {items.length > 0 && (
                     <button className="text-link" type="button" onClick={clearProducts}>
-                      Vaciar lista de productos
+                      {copy.clearList}
                     </button>
                   )}
-                  <span className="rfq-helper">Las tallas en 0 no se incluyen en el mensaje.</span>
+                  <span className="rfq-helper">{copy.helper}</span>
                 </div>
               </div>
 
-              <aside className="rfq-summary" aria-label="Resumen de la cotización">
+              <aside className="rfq-summary" aria-label={copy.summaryAria}>
                 <div className="rfq-summary-head">
-                  <h3>Tu cotización</h3>
+                  <h3>{copy.summaryTitle}</h3>
                   <FileText size={18} color="var(--gold-bright)" aria-hidden="true" />
                 </div>
-                <p className="rfq-summary-meta">
-                  {items.length} {items.length === 1 ? 'producto' : 'productos'} · {total} unidades
-                </p>
+                <p className="rfq-summary-meta">{copy.summaryMeta(items.length, total)}</p>
                 <hr className="rfq-summary-divider" />
 
                 {items.length === 0 ? (
-                  <p className="rfq-summary-note">Agrega productos y cantidades para armar tu mensaje.</p>
+                  <p className="rfq-summary-note">{copy.summaryEmpty}</p>
                 ) : (
                   items.map((item) => {
                     const product = productMap.get(item.productId);
@@ -431,11 +432,11 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
                       <div key={product.id} style={{ display: 'grid', gap: 4 }}>
                         <div className="rfq-summary-item">
                           <strong>{product.title}</strong>
-                          <span>{units} u</span>
+                          <span>{units} {copy.unitShort}</span>
                         </div>
                         {filled.length > 0 && (
                           <p className="rfq-summary-sizes">
-                            Tallas: {filled.map((size) => `${size} ${item.qty[size]}`).join(' · ')}
+                            {copy.sizeSummaryLabel} {filled.map((size) => `${size} ${item.qty[size]}`).join(' · ')}
                           </p>
                         )}
                       </div>
@@ -446,26 +447,25 @@ export function QuoteDialog({ open, onOpenChange, request }: QuoteDialogProps) {
                 <hr className="rfq-summary-divider" />
                 <div className="rfq-summary-actions">
                   <button className="btn btn-gold btn-sm btn-block" type="button" onClick={sendWhatsApp}>
-                    <MessageCircle size={15} aria-hidden="true" /> Enviar por WhatsApp
+                    <MessageCircle size={15} aria-hidden="true" /> {copy.sendWhatsApp}
                   </button>
                   <button className="btn btn-outline-light btn-sm btn-block" type="button" onClick={sendEmail}>
-                    <Mail size={15} aria-hidden="true" /> Enviar por correo
+                    <Mail size={15} aria-hidden="true" /> {copy.sendEmail}
                   </button>
                   <button className="rfq-copy-link" type="button" onClick={copySummary}>
-                    Copiar resumen
+                    {copy.copySummary}
                   </button>
                 </div>
                 <p className="rfq-summary-note">
-                  La propuesta se envía sin precios; los valores se confirman en la cotización. Tu propuesta incluye:{' '}
-                  {QUOTE_INCLUDES.join(' ')}
+                  {copy.summaryNotePrefix} {t.contact.includes.join(' ')}
                 </p>
               </aside>
             </form>
 
             <div className="rfq-foot">
-              <span>Los datos se usan solo para esta cotización.</span>
+              <span>{copy.footerPrivacy}</span>
               <span className="rfq-status" aria-live="polite">
-                {toast ?? `${items.length} ${items.length === 1 ? 'producto' : 'productos'} · ${total} ${total === 1 ? 'unidad' : 'unidades'}`}
+                {toast ?? copy.footerStatus(items.length, total)}
               </span>
             </div>
           </div>

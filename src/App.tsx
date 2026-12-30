@@ -12,17 +12,19 @@ import { Contact } from '@/components/Contact';
 import { ContactFab } from '@/components/ContactFab';
 import { Footer } from '@/components/Footer';
 import { QuoteProvider } from '@/lib/quote-context';
+import { I18nProvider, useI18n } from '@/lib/i18n';
 import { useTheme } from '@/lib/theme';
 import { useSmoothScroll } from '@/lib/use-smooth-scroll';
 
-export default function App() {
+function Site() {
   const { theme, toggleTheme } = useTheme();
+  const { t } = useI18n();
   useSmoothScroll();
 
   return (
-    <QuoteProvider>
+    <>
       <a className="skip-link" href="#contenido">
-        Saltar al contenido
+        {t.common.skip}
       </a>
       <Header theme={theme} toggleTheme={toggleTheme} />
       <main id="contenido">
@@ -39,6 +41,16 @@ export default function App() {
       </main>
       <Footer theme={theme} toggleTheme={toggleTheme} />
       <ContactFab />
-    </QuoteProvider>
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <I18nProvider>
+      <QuoteProvider>
+        <Site />
+      </QuoteProvider>
+    </I18nProvider>
   );
 }

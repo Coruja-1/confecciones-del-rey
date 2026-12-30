@@ -5,21 +5,15 @@ import Autoplay from 'embla-carousel-autoplay';
 import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react';
 import { TextAnimate } from '@/components/magic/TextAnimate';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/Accordion';
-import { allProducts, catalogGroups, type Product } from '@/data/catalog';
+import type { Product } from '@/data/catalog';
+import { useI18n } from '@/lib/i18n';
 import { useQuote } from '@/lib/quote-context';
+import { useCatalog } from '@/lib/use-catalog';
 import { asset, cn, withBase } from '@/lib/utils';
-
-const TAB_LABELS: Record<string, string> = {
-  'Poleras corporativas': 'Poleras',
-  'Poleras manga larga reflectantes': 'Manga larga reflectante',
-  'Línea térmica': 'Línea térmica',
-  'Cortavientos ultralivianos ActiveX': 'Cortavientos',
-  'Pantalones de trabajo': 'Pantalones',
-  'Calzado de seguridad y ocupacional': 'Calzado',
-};
 
 function ProductCard({ product }: { product: Product }) {
   const { openQuote } = useQuote();
+  const { t } = useI18n();
   const primaryTag = product.tags[0];
 
   return (
@@ -45,7 +39,7 @@ function ProductCard({ product }: { product: Product }) {
             )}
 
             {product.colors.length > 0 && (
-              <div className="color-chips" aria-label="Colores disponibles">
+              <div className="color-chips" aria-label={t.catalog.colorsAria}>
                 {product.colors.map((color) => (
                   <span className="color-chip" key={color.name}>
                     <i className="color-dot" style={{ background: color.hex }} aria-hidden="true" />
@@ -61,14 +55,14 @@ function ProductCard({ product }: { product: Product }) {
                 type="button"
                 onClick={() => openQuote({ productId: product.id })}
               >
-                Cotizar <ArrowRight aria-hidden="true" />
+                {t.catalog.quote} <ArrowRight aria-hidden="true" />
               </button>
               {product.demo3d && (
                 <a className="text-link" href={withBase('/demo/zapato-ax2/')}>
-                  Ver en 360 <ArrowRight aria-hidden="true" />
+                  {t.catalog.view360} <ArrowRight aria-hidden="true" />
                 </a>
               )}
-              <AccordionTrigger>Ver ficha</AccordionTrigger>
+              <AccordionTrigger>{t.catalog.viewSheet}</AccordionTrigger>
             </div>
 
             <AccordionContent className="product-specs">
@@ -80,7 +74,7 @@ function ProductCard({ product }: { product: Product }) {
                 ))}
                 {product.range && (
                   <li>
-                    <b>Tallas:</b> {product.range.replace('Tallas ', '')}
+                    <b>{t.catalog.sizesLabel}</b> {product.range.replace(t.catalog.rangePrefix, '')}
                   </li>
                 )}
               </ul>
@@ -98,6 +92,7 @@ interface ProductCarouselProps {
 }
 
 function ProductCarousel({ products, label }: ProductCarouselProps) {
+  const { t } = useI18n();
   const prefersReduced = useMemo(
     () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     [],
@@ -175,7 +170,7 @@ function ProductCarousel({ products, label }: ProductCarouselProps) {
       className="catalog-carousel"
       role="region"
       aria-roledescription="carousel"
-      aria-label={`Catálogo de productos · ${label}`}
+      aria-label={t.catalog.carouselAria(label)}
     >
       <div className="catalog-viewport" ref={emblaRef}>
         <div className="catalog-track">
@@ -185,7 +180,7 @@ function ProductCarousel({ products, label }: ProductCarouselProps) {
               key={product.id}
               role="group"
               aria-roledescription="slide"
-              aria-label={`${index + 1} de ${products.length}: ${product.title}`}
+              aria-label={t.catalog.slideAria(index + 1, products.length, product.title)}
             >
               <ProductCard product={product} />
             </div>
@@ -209,8 +204,8 @@ function ProductCarousel({ products, label }: ProductCarouselProps) {
                 className="carousel-btn carousel-btn-play"
                 type="button"
                 onClick={toggleAutoplay}
-                aria-label={paused ? 'Reanudar carrusel automático' : 'Pausar carrusel automático'}
-                title={paused ? 'Reanudar' : 'Pausar'}
+                aria-label={paused ? t.catalog.resumeAria : t.catalog.pauseAria}
+                title={paused ? t.catalog.resumeTitle : t.catalog.pauseTitle}
               >
                 {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
               </button>
@@ -219,8 +214,8 @@ function ProductCarousel({ products, label }: ProductCarouselProps) {
               className="carousel-btn"
               type="button"
               onClick={() => emblaApi?.scrollPrev()}
-              aria-label="Producto anterior"
-              title="Anterior"
+              aria-label={t.catalog.prevAria}
+              title={t.catalog.prevTitle}
             >
               <ArrowLeft size={17} aria-hidden="true" />
             </button>
@@ -228,8 +223,8 @@ function ProductCarousel({ products, label }: ProductCarouselProps) {
               className="carousel-btn"
               type="button"
               onClick={() => emblaApi?.scrollNext()}
-              aria-label="Producto siguiente"
-              title="Siguiente"
+              aria-label={t.catalog.nextAria}
+              title={t.catalog.nextTitle}
             >
               <ArrowRight size={17} aria-hidden="true" />
             </button>
@@ -241,8 +236,10 @@ function ProductCarousel({ products, label }: ProductCarouselProps) {
 }
 
 export function Catalog() {
+  const { t } = useI18n();
+  const { groups, products: allProducts } = useCatalog();
   const [activeTab, setActiveTab] = useState('all');
-  const selectedGroup = catalogGroups.find((group) => group.title === activeTab);
+  const selectedGroup = groups.find((group) => group.id === activeTab);
   const products = selectedGroup ? selectedGroup.products : allProducts;
   const activeTabInitialised = useRef(false);
 
@@ -281,11 +278,12 @@ export function Catalog() {
       <div className="wrap">
         <div className="section-head">
           <h2 className="section-title" id="catalog-title">
-            <TextAnimate text="Catálogo oficial 2026" />
+            <TextAnimate key={t.catalog.title} text={t.catalog.title} />
           </h2>
           <p className="section-lead">
             <TextAnimate
-              text="Ropa corporativa, indumentaria industrial y calzado de seguridad. Todos los productos con servicio de bordado corporativo incluido. Ropa en tallas S a 5XL."
+              key={t.catalog.lead}
+              text={t.catalog.lead}
               variant="slideUp"
               by="text"
               delay={0.1}
@@ -296,13 +294,13 @@ export function Catalog() {
 
         <Tabs.Root value={activeTab} onValueChange={handleTabChange}>
           <div className="catalog-tabs-row">
-            <Tabs.List className="catalog-tabs" aria-label="Líneas del catálogo">
+            <Tabs.List className="catalog-tabs" aria-label={t.catalog.tabsAria}>
               <Tabs.Trigger className="ui-tab" value="all">
-                Todos {allProducts.length}
+                {t.catalog.all} {allProducts.length}
               </Tabs.Trigger>
-              {catalogGroups.map((group) => (
-                <Tabs.Trigger className="ui-tab" key={group.title} value={group.title}>
-                  {TAB_LABELS[group.title] ?? group.title} {group.products.length}
+              {groups.map((group) => (
+                <Tabs.Trigger className="ui-tab" key={group.id} value={group.id}>
+                  {t.catalog.tabLabels[group.id] ?? group.title} {group.products.length}
                 </Tabs.Trigger>
               ))}
             </Tabs.List>
@@ -311,7 +309,7 @@ export function Catalog() {
           <ProductCarousel
             key={activeTab}
             products={products}
-            label={selectedGroup ? selectedGroup.title : 'Todos los productos'}
+            label={selectedGroup ? selectedGroup.title : t.catalog.allProducts}
           />
         </Tabs.Root>
       </div>

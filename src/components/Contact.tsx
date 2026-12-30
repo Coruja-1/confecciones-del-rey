@@ -1,21 +1,25 @@
 import { ArrowRight, Check, Mail, MessageCircle, Truck } from 'lucide-react';
 import { TextAnimate } from '@/components/magic/TextAnimate';
-import { CONTACT, QUOTE_INCLUDES } from '@/data/content';
+import { CONTACT } from '@/data/content';
+import { useI18n } from '@/lib/i18n';
 import { useQuote } from '@/lib/quote-context';
 
 export function Contact() {
   const { openQuote } = useQuote();
+  const { t } = useI18n();
+  const copy = t.contact;
 
   return (
     <section className="section section-mist" id="contacto" aria-labelledby="contact-title">
       <div className="wrap contact-grid">
         <div className="contact-copy">
           <h2 id="contact-title">
-            <TextAnimate text="Cotiza el kit de tu empresa" />
+            <TextAnimate key={copy.title} text={copy.title} />
           </h2>
           <p className="contact-lead">
             <TextAnimate
-              text="Cuéntanos cuántos colaboradores son, en qué área trabajan y qué producto te interesa. Atendemos empresas, licitaciones y pedidos al por mayor en todo Chile."
+              key={copy.lead}
+              text={copy.lead}
               variant="slideUp"
               by="text"
               delay={0.1}
@@ -25,7 +29,7 @@ export function Contact() {
 
           <div className="contact-actions">
             <button className="btn btn-gold" type="button" onClick={() => openQuote()}>
-              Armar cotización paso a paso
+              {copy.stepQuote}
               <ArrowRight aria-hidden="true" />
             </button>
             <a
@@ -35,14 +39,14 @@ export function Contact() {
               rel="noopener noreferrer"
             >
               <MessageCircle size={16} aria-hidden="true" />
-              Escribir por WhatsApp
+              {copy.whatsapp}
             </a>
           </div>
 
           <div className="includes">
-            <p className="includes-title">Tu propuesta incluye</p>
+            <p className="includes-title">{copy.includesTitle}</p>
             <ul>
-              {QUOTE_INCLUDES.map((item) => (
+              {copy.includes.map((item) => (
                 <li key={item}>
                   <Check aria-hidden="true" />
                   {item}
@@ -64,7 +68,7 @@ export function Contact() {
             </span>
             <span>
               <span className="contact-card-label" style={{ display: 'block' }}>
-                Escríbenos por WhatsApp
+                {copy.whatsappCardLabel}
               </span>
               <span className="contact-card-value" style={{ display: 'block' }}>
                 {CONTACT.phoneDisplay}
@@ -78,7 +82,7 @@ export function Contact() {
             </span>
             <span>
               <span className="contact-card-label" style={{ display: 'block' }}>
-                Envíanos un correo
+                {copy.emailCardLabel}
               </span>
               <span className="contact-card-value is-email" style={{ display: 'block' }}>
                 {CONTACT.email}
@@ -92,10 +96,10 @@ export function Contact() {
             </span>
             <span>
               <span className="contact-card-label" style={{ display: 'block' }}>
-                Cobertura
+                {copy.coverageLabel}
               </span>
               <span className="contact-card-value" style={{ display: 'block' }}>
-                Despacho a todo Chile
+                {copy.coverageValue}
               </span>
             </span>
           </div>

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { ArrowRight, Menu, Moon, Sun, X } from 'lucide-react';
-import { NAV_LINKS } from '@/data/content';
+import { LanguageToggle } from '@/components/LanguageToggle';
+import { useI18n } from '@/lib/i18n';
 import { useQuote } from '@/lib/quote-context';
 import type { Theme } from '@/lib/theme';
 import { asset, withBase } from '@/lib/utils';
@@ -14,6 +15,7 @@ interface HeaderProps {
 
 export function Header({ theme, toggleTheme, home = true }: HeaderProps) {
   const { openQuote } = useQuote();
+  const { t } = useI18n();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const sheetTriggerRef = useRef<HTMLButtonElement>(null);
@@ -57,13 +59,13 @@ export function Header({ theme, toggleTheme, home = true }: HeaderProps) {
       }}
     >
       <div className="wrap header-row">
-        <a className="brand" href={home ? '#inicio' : withBase('/')} aria-label="Confecciones del Rey, inicio">
+        <a className="brand" href={home ? '#inicio' : withBase('/')} aria-label={t.common.brandHome}>
           <img src={asset('logo-152.webp')} alt="" width={42} height={42} />
           <span>Confecciones del Rey</span>
         </a>
 
-        <nav className="nav-desktop" aria-label="Secciones">
-          {NAV_LINKS.map((link) => (
+        <nav className="nav-desktop" aria-label={t.header.navAria}>
+          {t.header.navLinks.map((link) => (
             <a key={link.href} href={home ? link.href : withBase(`/${link.href}`)}>
               {link.label}
             </a>
@@ -71,12 +73,13 @@ export function Header({ theme, toggleTheme, home = true }: HeaderProps) {
         </nav>
 
         <div className="header-actions">
+          <LanguageToggle />
           <button
             className="icon-btn"
             type="button"
             onClick={toggleTheme}
-            aria-label={`Cambiar a tema ${theme === 'dark' ? 'claro' : 'oscuro'}`}
-            title={`Tema ${theme === 'dark' ? 'oscuro' : 'claro'} activo`}
+            aria-label={theme === 'dark' ? t.header.themeToLightAria : t.header.themeToDarkAria}
+            title={theme === 'dark' ? t.header.themeDarkTitle : t.header.themeLightTitle}
           >
             {theme === 'dark' ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
           </button>
@@ -85,13 +88,13 @@ export function Header({ theme, toggleTheme, home = true }: HeaderProps) {
             type="button"
             onClick={() => openQuote()}
           >
-            Cotizar
+            {t.header.quote}
           </button>
           <button
             ref={sheetTriggerRef}
             className="icon-btn menu-btn"
             type="button"
-            aria-label="Abrir menú de navegación"
+            aria-label={t.header.menuOpenAria}
             aria-haspopup="dialog"
             onClick={() => setSheetOpen(true)}
           >
@@ -118,23 +121,21 @@ export function Header({ theme, toggleTheme, home = true }: HeaderProps) {
                   <span>Confecciones del Rey</span>
                 </a>
                 <Dialog.Close asChild>
-                  <button className="icon-btn" type="button" aria-label="Cerrar menú" style={{ color: 'var(--navy)' }}>
+                  <button className="icon-btn" type="button" aria-label={t.header.sheetCloseAria} style={{ color: 'var(--navy)' }}>
                     <X size={16} aria-hidden="true" />
                   </button>
                 </Dialog.Close>
               </div>
               <div style={{ position: 'absolute', left: -9999 }}>
-                <Dialog.Title>Menú de navegación</Dialog.Title>
-                <Dialog.Description id="sheet-description">
-                  Enlaces a las secciones del sitio y acción para cotizar tu kit.
-                </Dialog.Description>
+                <Dialog.Title>{t.header.sheetTitle}</Dialog.Title>
+                <Dialog.Description id="sheet-description">{t.header.sheetDescription}</Dialog.Description>
               </div>
-              <nav className="sheet-links" aria-label="Secciones">
-                {NAV_LINKS.map((link) => (
+              <nav className="sheet-links" aria-label={t.header.navAria}>
+                {t.header.navLinks.map((link) => (
                   <a
                     key={link.href}
                     className="sheet-link"
-                    href={home ? link.href : `/${link.href}`}
+                    href={hrefFor(link.href)}
                     onClick={() => setSheetOpen(false)}
                   >
                     {link.label}
@@ -144,12 +145,13 @@ export function Header({ theme, toggleTheme, home = true }: HeaderProps) {
               </nav>
               <div className="sheet-footer">
                 <button className="btn btn-gold btn-block" type="button" onClick={handleQuote}>
-                  Cotizar mi kit
+                  {t.header.sheetQuote}
                   <ArrowRight size={15} aria-hidden="true" />
                 </button>
+                <LanguageToggle variant="sheet" />
                 <button className="btn btn-outline btn-block btn-sm" type="button" onClick={toggleTheme}>
                   {theme === 'dark' ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
-                  Claro / oscuro · guardado en el navegador
+                  {t.header.sheetTheme}
                 </button>
               </div>
             </div>

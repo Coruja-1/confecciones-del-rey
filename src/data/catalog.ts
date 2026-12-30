@@ -1,3 +1,6 @@
+import { catalogPt } from './catalog.pt';
+import type { Lang } from '@/lib/i18n';
+
 export interface ColorOption { hex: string; name: string }
 export interface ProductTag { label: string; hv: boolean }
 export interface ProductSpec { label: string; text: string }
@@ -14,10 +17,11 @@ export interface Product {
   colors: ColorOption[];
   demo3d?: boolean;
 }
-export interface CatalogGroup { title: string; description: string; products: Product[] }
+export interface CatalogGroup { id: string; title: string; description: string; products: Product[] }
 
 export const catalogGroups: CatalogGroup[] = [
   {
+    "id": "poleras",
     "title": "Poleras corporativas",
     "description": "Piqué de uso diario para equipos administrativos, de atención y de terreno.",
     "products": [
@@ -152,6 +156,7 @@ export const catalogGroups: CatalogGroup[] = [
     ]
   },
   {
+    "id": "reflectantes",
     "title": "Poleras manga larga reflectantes",
     "description": "Alta visibilidad de día y de noche, con el logo de tu empresa al pecho.",
     "products": [
@@ -294,6 +299,7 @@ export const catalogGroups: CatalogGroup[] = [
     ]
   },
   {
+    "id": "termica",
     "title": "Línea térmica",
     "description": "Abrigo para faenas de frío, con cinta reflectante y bordado corporativo.",
     "products": [
@@ -402,6 +408,7 @@ export const catalogGroups: CatalogGroup[] = [
     ]
   },
   {
+    "id": "cortavientos",
     "title": "Cortavientos ultralivianos ActiveX",
     "description": "Impermeables, livianos y con cinta reflectante bicolor gris/amarillo.",
     "products": [
@@ -557,6 +564,7 @@ export const catalogGroups: CatalogGroup[] = [
     ]
   },
   {
+    "id": "pantalones",
     "title": "Pantalones de trabajo",
     "description": "Gabardina resistente, de uso diario o con cinta reflectante.",
     "products": [
@@ -700,6 +708,7 @@ export const catalogGroups: CatalogGroup[] = [
     ]
   },
   {
+    "id": "calzado",
     "title": "Calzado de seguridad y ocupacional",
     "description": "Marca ActiveX. Suela antideslizante y aislante eléctrico.",
     "products": [
@@ -797,3 +806,61 @@ export const catalogGroups: CatalogGroup[] = [
 ];
 
 export const allProducts: Product[] = catalogGroups.flatMap((g) => g.products);
+
+export interface ProductTranslation {
+  title: string;
+  code: string;
+  line: string;
+  tags: string[];
+  specs: Array<{ label: string; text: string }>;
+  range: string;
+  colors?: string[];
+}
+
+export interface CatalogOverlay {
+  groups: Record<string, { title: string; description: string }>;
+  products: Record<string, ProductTranslation>;
+}
+
+export function localizeCatalog(overlay: CatalogOverlay): CatalogGroup[] {
+  return catalogGroups.map((group) => {
+    const translatedGroup = overlay.groups[group.id];
+    return {
+      ...group,
+      title: translatedGroup?.title ?? group.title,
+      description: translatedGroup?.description ?? group.description,
+      products: group.products.map((product) => {
+        const translated = overlay.products[product.id];
+        if (!translated) return product;
+        return {
+          ...product,
+          title: translated.title,
+          code: translated.code,
+          line: translated.line,
+          range: translated.range,
+          tags: product.tags.map((tag, index) => ({
+            ...tag,
+            label: translated.tags[index] ?? tag.label,
+          })),
+          specs: product.specs.map((spec, index) => ({
+            label: translated.specs[index]?.label ?? spec.label,
+            text: translated.specs[index]?.text ?? spec.text,
+          })),
+          colors: product.colors.map((color, index) => ({
+            ...color,
+            name: translated.colors?.[index] ?? color.name,
+          })),
+        };
+      }),
+    };
+  });
+}
+
+const CATALOG_BY_LANG: Record<Lang, CatalogGroup[]> = {
+  es: catalogGroups,
+  pt: localizeCatalog(catalogPt),
+};
+
+export function getCatalogGroups(lang: Lang): CatalogGroup[] {
+  return CATALOG_BY_LANG[lang];
+}
