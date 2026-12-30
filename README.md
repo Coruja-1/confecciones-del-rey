@@ -2,6 +2,12 @@
 
 Rediseño del sitio corporativo: home de una página + demo del Zapato AX2 ActiveX.
 
+## Demo publicada
+
+Demo en vivo en GitHub Pages: **https://coruja-1.github.io/confecciones-del-rey/**
+
+Es una demo pública; `confeccionesdelrey.cl` sigue apuntando al sitio anterior. El build se publica bajo el path de proyecto `/confecciones-del-rey/` (ver [Deploy](#deploy)).
+
 ## Stack
 
 - Vite 8 + React 19 + TypeScript
@@ -14,21 +20,29 @@ Rediseño del sitio corporativo: home de una página + demo del Zapato AX2 Activ
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
+npm run dev        # http://localhost:5173/confecciones-del-rey/
 npm run typecheck
 npm run build      # gera o site estático em site/
-npm run preview    # serve o build em http://localhost:4173
+npm run preview    # serve o build em http://localhost:4173/confecciones-del-rey/
 ```
 
-O deploy é o conteúdo de `site/`:
-- `/` — home
-- `/demo/zapato-ax2/` — página da vista 360
+## Deploy
+
+O build em `site/` roda com `base: '/confecciones-del-rey/'` (definido em `vite.config.ts`). O GitHub Actions em `.github/workflows/pages.yml` publica `site/` no GitHub Pages a cada push em `main` (ou por `workflow_dispatch`).
+
+- Home publicada: `/confecciones-del-rey/`
+- Vista 360 publicada: `/confecciones-del-rey/demo/zapato-ax2/`
+- Link direto de cotização: `/confecciones-del-rey/?cotizar=1`
+- Como os caminhos são absolutos, `withBase()` e `asset()` em `src/lib/utils.ts` montam links e assets com `import.meta.env.BASE_URL`. Em novo HTML/JS, não volte a usar strings fixas começando com `/assets/`, `/demo/` ou `/#`.
+
+O arquivo `public/_headers` é para hospedagens estilo Netlify/Cloudflare Pages; o GitHub Pages não o utiliza.
 
 ## Estrutura
 
 ```
 index.html                  entrada Vite da home
 demo/zapato-ax2/index.html  entrada Vite da vista 360
+.github/workflows/pages.yml deploy automático no GitHub Pages
 src/
   App.tsx                   composição da home
   DemoPage.tsx              página da vista 360
@@ -44,7 +58,7 @@ public/
   assets/img/               fotos reais do acervo
   assets/fonts/             Familjen Grotesk + Public Sans (WOFF2 + OFL)
   assets/3d/                modelo GLB e materiais do modelo
-  _headers                  cache para hospedagem estática
+  _headers                  cache para hospedagens estáticas (ignorado pelo GitHub Pages)
 ```
 
 ## Design
@@ -65,7 +79,7 @@ A escolha fica salva em `localStorage` (`cdr-theme`).
 
 ## Vista 360
 
-A página `/demo/zapato-ax2/` apresenta o Zapato AX2 ActiveX em uma vista 360 interativa com oito imagens em `public/assets/3d/360_images/`, na ordem `0° → 45° → 90° → 135° → 180° → 225° → 270° → 315°`. Arraste na horizontal, use as setas ou as teclas direcionais para girar. A rotação automática pausa após a primeira interação e respeita `prefers-reduced-motion`.
+A página `/demo/zapato-ax2/` (no Pages: `/confecciones-del-rey/demo/zapato-ax2/`) apresenta o Zapato AX2 ActiveX em uma vista 360 interativa com oito imagens em `public/assets/3d/360_images/`, na ordem `0° → 45° → 90° → 135° → 180° → 225° → 270° → 315°`. Arraste na horizontal, use as setas ou as teclas direcionais para girar. A rotação automática pausa após a primeira interação e respeita `prefers-reduced-motion`.
 
 ## Modais
 
@@ -73,4 +87,4 @@ Cotação (`QuoteDialog`) e menu mobile (`Header`) usam Radix Dialog com:
 - foco preso dentro do modal e retorno ao acionador ao fechar;
 - `Escape` para fechar;
 - fundo com `backdrop-filter: blur(12px)` e overlay escuro;
-- link direto para abrir a cotização: `/?cotizar=1`.
+- link direto para abrir a cotização: `/?cotizar=1` (no Pages: `/confecciones-del-rey/?cotizar=1`).

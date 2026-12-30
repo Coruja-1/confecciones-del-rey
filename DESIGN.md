@@ -121,7 +121,7 @@ Paleta de EPI: navy industrial, dourado de autoridade, lima de segurança e neut
 - **Display / Headline / Title:** Familjen Grotesk 700, com tracking de `-0.03em` no display e `-0.024em` em títulos de seção. Caráter nórdico e editorial, com traços próprios que evitam a cara de template.
 - **Body / UI / Label:** Public Sans 400 para leitura e 500–700 para botões, rótulos e dados. Base institucional, legibilidade alta em fichas técnicas e normas.
 - **Dados:** números tabulares (`font-variant-numeric: tabular-nums`) em códigos, tallas, calçado e especificações.
-- **Autohospedagem:** WOFF2 em `site/assets/fonts/` — licenças OFL em `OFL-FamiljenGrotesk.txt` e `OFL-PublicSans.txt`.
+- **Autohospedagem:** WOFF2 em `public/assets/fonts/` (copiados para `site/assets/fonts/` no build) - licenças OFL em `OFL-FamiljenGrotesk.txt` e `OFL-PublicSans.txt`.
 - **Substituição:** Barlow Condensed + Barlow saem do sistema. Não usar as duas famílias antigas como fallback visual.
 
 ### Hierarchy

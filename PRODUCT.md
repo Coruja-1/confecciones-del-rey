@@ -9,6 +9,7 @@ web
 ## Stack
 
 - Vite 8 + React 19 + TypeScript, com build estático em `site/`.
+- GitHub Pages: demo pública em `https://coruja-1.github.io/confecciones-del-rey/`, publicada por `.github/workflows/pages.yml` sob o base path `/confecciones-del-rey/`.
 - Tailwind CSS v4, Radix UI, Motion, Embla Carousel e Lenis.
 - Fontes self-hosted em `public/assets/fonts/` (Familjen Grotesk + Public Sans, licenças OFL).
 - Imagens WebP/JPG com múltiplas larguras em `public/assets/img/` e `public/assets/3d/`.
@@ -32,14 +33,15 @@ A Confecciones del Rey arma e entrega kits corporativos completos de roupa de tr
 - Os kits de referência por área (Zonas pagas, Mantenimiento, Conductores, Hospitales, Colegios, Clubes deportivos, Construcción, Aseo en general, Guardias) combinam itens reais do catálogo.
 - Provas técnicas citadas nas fichas: certificação ISP 6016, CE EN ISO 20345:2022+A1:2024, ASTM F2413-24, NCh 3254:2011, ANSI Class 3, UPF50+ e composições de tecido.
 - Canais de contato reais: WhatsApp +56 9 8604 6376 e ventascorporativo@confeccionesdelrey.cl.
+- Estado de publicação: o domínio `confeccionesdelrey.cl` ainda aponta para o site anterior; a versão nova está no ar apenas como demo no GitHub Pages.
 - Materiais de apoio atuais: `src/data/catalog.ts` (produtos), `src/data/content.ts` (áreas, normas, contato), `docs/audits/2026-12-29-confecciones-del-rey.md` (auditoria do site anterior) e `design/`.
 
 ## Capabilities and Constraints
 
 - Home de uma página em React com seções: Hero, Featured, Kit, PRO360, Áreas, Benefícios, Catálogo, Normas e Contato.
 - Formulário de cotização (RFQ) em `src/components/QuoteDialog.tsx`: dados da empresa, área, data, observações e produtos com quantidade por talla. Monta uma mensagem única para WhatsApp, e-mail ou cópia; nenhum dado é enviado a servidor próprio.
-- Cada produto do catálogo e o kit PRO360 abrem o RFQ já com o item selecionado. Link direto: `/?cotizar=1`.
-- Vista 360 do Zapato AX2 ActiveX em `/demo/zapato-ax2/` com oito imagens em `public/assets/3d/360_images/` (arraste, setas, teclado).
+- Cada produto do catálogo e o kit PRO360 abrem o RFQ já com o item selecionado. Link direto: `/?cotizar=1` (no Pages: `/confecciones-del-rey/?cotizar=1`).
+- Vista 360 do Zapato AX2 ActiveX em `/demo/zapato-ax2/` (no Pages: `/confecciones-del-rey/demo/zapato-ax2/`) com oito imagens em `public/assets/3d/360_images/` (arraste, setas, teclado).
 - Dois temas persistidos em `localStorage` (`cdr-theme`): light "Editorial papel" e dark "Claro industrial".
 - Tamanhos de roupa S a 5XL; calçado 34 a 47 (EU).
 - Catálogo com preço sob cotização: valores, prazo, pedido mínimo e garantia não estão definidos no material atual.
