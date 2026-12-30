@@ -1,6 +1,7 @@
 import { Mail, MessageCircle, Moon, Sun, Truck } from 'lucide-react';
 import { CONTACT, NAV_LINKS } from '@/data/content';
 import type { Theme } from '@/lib/theme';
+import { asset } from '@/lib/utils';
 
 interface FooterProps {
   theme: Theme;
@@ -14,7 +15,7 @@ export function Footer({ theme, toggleTheme }: FooterProps) {
         <div className="footer-main">
           <div className="footer-brand">
             <a className="footer-brand-link" href="#inicio" aria-label="Confecciones del Rey, inicio">
-              <img src="/assets/img/logo-152.webp" alt="" width={44} height={44} />
+              <img src={asset('logo-152.webp')} alt="" width={44} height={44} />
               <span className="footer-brand-name">Confecciones del Rey</span>
             </a>
             <p className="footer-phrase">Uniforme completo, en una caja.</p>

@@ -7,17 +7,18 @@ import { Header } from '@/components/Header';
 import { QuoteProvider, useQuote } from '@/lib/quote-context';
 import { useTheme } from '@/lib/theme';
 import { useSmoothScroll } from '@/lib/use-smooth-scroll';
+import { withBase } from '@/lib/utils';
 
 const FRAME_IMAGES = [
-  '/assets/3d/360_images/shoe_0_right_profile.jpeg',
-  '/assets/3d/360_images/shoe_45_front_right.jpeg',
-  '/assets/3d/360_images/shoe_90_front.jpeg',
-  '/assets/3d/360_images/shoe_135_front_left.jpeg',
-  '/assets/3d/360_images/shoe_180_left_profile.jpeg',
-  '/assets/3d/360_images/shoe_225_rear_left.jpeg',
-  '/assets/3d/360_images/shoe_270_rear.jpeg',
-  '/assets/3d/360_images/shoe_315_rear_right.jpeg',
-];
+  'shoe_0_right_profile.jpeg',
+  'shoe_45_front_right.jpeg',
+  'shoe_90_front.jpeg',
+  'shoe_135_front_left.jpeg',
+  'shoe_180_left_profile.jpeg',
+  'shoe_225_rear_left.jpeg',
+  'shoe_270_rear.jpeg',
+  'shoe_315_rear_right.jpeg',
+].map((name) => withBase(`/assets/3d/360_images/${name}`));
 
 function Product360() {
   const [frameIndex, setFrameIndex] = useState(0);
@@ -150,7 +151,7 @@ function DemoContent() {
       <main className="demo-main" id="demo-main">
         <div className="wrap demo-grid">
           <div className="demo-copy">
-            <a className="back-link" href="/#catalogo">
+            <a className="back-link" href={withBase('/#catalogo')}>
               <ArrowLeft aria-hidden="true" />
               Volver al catálogo
             </a>
@@ -184,7 +185,7 @@ function DemoContent() {
                 Cotizar este producto
                 <ArrowRight aria-hidden="true" />
               </button>
-              <a className="text-link" href="/#catalogo">
+              <a className="text-link" href={withBase('/#catalogo')}>
                 Ver ficha técnica
               </a>
             </div>
@@ -202,7 +203,7 @@ function DemoContent() {
       <footer className="demo-footer">
         <div className="wrap">
           <span>© 2026 Confecciones del Rey · Vista 360</span>
-          <a href="/#catalogo">Volver al catálogo</a>
+          <a href={withBase('/#catalogo')}>Volver al catálogo</a>
         </div>
       </footer>
 

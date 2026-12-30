@@ -2,6 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import { TextAnimate } from '@/components/magic/TextAnimate';
 import { HERO_FACTS } from '@/data/content';
 import { useQuote } from '@/lib/quote-context';
+import { asset } from '@/lib/utils';
 
 export function Hero() {
   const { openQuote } = useQuote();
@@ -44,8 +45,8 @@ export function Hero() {
         <figure className="hero-figure">
           <div className="hero-photo">
             <img
-              src="/assets/img/caja-960.webp"
-              srcSet="/assets/img/caja-640.webp 640w, /assets/img/caja-960.webp 960w, /assets/img/caja-1300.webp 1300w"
+              src={asset('caja-960.webp')}
+              srcSet={`${asset('caja-640.webp')} 640w, ${asset('caja-960.webp')} 960w, ${asset('caja-1300.webp')} 1300w`}
               sizes="(min-width: 860px) 44vw, 100vw"
               alt="Caja de Confecciones del Rey abierta con pantalón, dos polos, cortaviento y zapatos de seguridad"
               width={1300}

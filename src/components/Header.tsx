@@ -4,6 +4,7 @@ import { ArrowRight, Menu, Moon, Sun, X } from 'lucide-react';
 import { NAV_LINKS } from '@/data/content';
 import { useQuote } from '@/lib/quote-context';
 import type { Theme } from '@/lib/theme';
+import { asset, withBase } from '@/lib/utils';
 
 interface HeaderProps {
   theme: Theme;
@@ -37,7 +38,7 @@ export function Header({ theme, toggleTheme, home = true }: HeaderProps) {
     };
   }, [sheetOpen]);
 
-  const hrefFor = (hash: string) => (home ? hash : `/${hash}`);
+  const hrefFor = (hash: string) => (home ? hash : withBase(`/${hash}`));
 
   const handleQuote = () => {
     skipSheetRestore.current = true;
@@ -56,14 +57,14 @@ export function Header({ theme, toggleTheme, home = true }: HeaderProps) {
       }}
     >
       <div className="wrap header-row">
-        <a className="brand" href={home ? '#inicio' : '/'} aria-label="Confecciones del Rey, inicio">
-          <img src="/assets/img/logo-152.webp" alt="" width={42} height={42} />
+        <a className="brand" href={home ? '#inicio' : withBase('/')} aria-label="Confecciones del Rey, inicio">
+          <img src={asset('logo-152.webp')} alt="" width={42} height={42} />
           <span>Confecciones del Rey</span>
         </a>
 
         <nav className="nav-desktop" aria-label="Secciones">
           {NAV_LINKS.map((link) => (
-            <a key={link.href} href={home ? link.href : `/${link.href}`}>
+            <a key={link.href} href={home ? link.href : withBase(`/${link.href}`)}>
               {link.label}
             </a>
           ))}
@@ -112,8 +113,8 @@ export function Header({ theme, toggleTheme, home = true }: HeaderProps) {
           >
             <div className="sheet-modal">
               <div className="sheet-head">
-                <a className="brand" href={home ? '#inicio' : '/'} onClick={() => setSheetOpen(false)}>
-                  <img src="/assets/img/logo-152.webp" alt="" width={34} height={34} />
+                <a className="brand" href={home ? '#inicio' : withBase('/')} onClick={() => setSheetOpen(false)}>
+                  <img src={asset('logo-152.webp')} alt="" width={34} height={34} />
                   <span>Confecciones del Rey</span>
                 </a>
                 <Dialog.Close asChild>

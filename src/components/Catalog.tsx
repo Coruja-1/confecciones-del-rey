@@ -7,7 +7,7 @@ import { TextAnimate } from '@/components/magic/TextAnimate';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/Accordion';
 import { allProducts, catalogGroups, type Product } from '@/data/catalog';
 import { useQuote } from '@/lib/quote-context';
-import { asset, cn } from '@/lib/utils';
+import { asset, cn, withBase } from '@/lib/utils';
 
 const TAB_LABELS: Record<string, string> = {
   'Poleras corporativas': 'Poleras',
@@ -64,7 +64,7 @@ function ProductCard({ product }: { product: Product }) {
                 Cotizar <ArrowRight aria-hidden="true" />
               </button>
               {product.demo3d && (
-                <a className="text-link" href="/demo/zapato-ax2/">
+                <a className="text-link" href={withBase('/demo/zapato-ax2/')}>
                   Ver en 360 <ArrowRight aria-hidden="true" />
                 </a>
               )}

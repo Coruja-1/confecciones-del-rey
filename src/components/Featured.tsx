@@ -4,7 +4,7 @@ import { TextAnimate } from '@/components/magic/TextAnimate';
 import { allProducts } from '@/data/catalog';
 import { FEATURED_IDS } from '@/data/content';
 import { useQuote } from '@/lib/quote-context';
-import { asset } from '@/lib/utils';
+import { asset, withBase } from '@/lib/utils';
 
 const FEATURED_CATEGORY: Record<string, string> = {
   zap_ax2: 'Calzado de seguridad · Vista 360',
@@ -39,7 +39,7 @@ export function Featured() {
           {products.map((product) => {
             if (!product) return null;
             const isDemo = Boolean(product.demo3d);
-            const href = isDemo ? '/demo/zapato-ax2/' : `#product-${product.id}`;
+            const href = isDemo ? withBase('/demo/zapato-ax2/') : `#product-${product.id}`;
             const openLabel = isDemo ? 'Ver vista 360' : 'Ver producto';
 
             return (
@@ -78,7 +78,7 @@ export function Featured() {
                       Cotizar <ArrowRight aria-hidden="true" />
                     </button>
                     {isDemo && (
-                      <a className="text-link" href="/demo/zapato-ax2/">
+                      <a className="text-link" href={withBase('/demo/zapato-ax2/')}>
                         Ver en 360 <ArrowRight aria-hidden="true" />
                       </a>
                     )}
