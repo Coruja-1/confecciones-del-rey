@@ -32,7 +32,7 @@ A Confecciones del Rey arma e entrega kits corporativos completos de roupa de tr
 - Os kits de referência por área (Zonas pagas, Mantenimiento, Conductores, Hospitales, Colegios, Clubes deportivos, Construcción, Aseo en general, Guardias) combinam itens reais do catálogo.
 - Provas técnicas citadas nas fichas: certificação ISP 6016, CE EN ISO 20345:2022+A1:2024, ASTM F2413-24, NCh 3254:2011, ANSI Class 3, UPF50+ e composições de tecido.
 - Canais de contato reais: WhatsApp +56 9 8604 6376 e ventascorporativo@confeccionesdelrey.cl.
-- Materiais de apoio atuais: `src/data/catalog.ts` (produtos), `src/data/content.ts` (áreas, normas, contato), `docs/audits/2026-12-29-confecciones-del-rey.md` (auditoria do site anterior), `referencias-visuais/` e `design/`.
+- Materiais de apoio atuais: `src/data/catalog.ts` (produtos), `src/data/content.ts` (áreas, normas, contato), `docs/audits/2026-12-29-confecciones-del-rey.md` (auditoria do site anterior) e `design/`.
 
 ## Capabilities and Constraints
 
@@ -60,7 +60,6 @@ A Confecciones del Rey arma e entrega kits corporativos completos de roupa de tr
 - Fotos reais de produtos e da caixa: `public/assets/img/` (ex.: `caja-960.webp`, `zap_ax2-440.webp`, `polo_ml-440.webp`).
 - Modelo e frames da vista 360: `public/assets/3d/`.
 - Auditoria e crítica do site anterior: `docs/audits/2026-12-29-confecciones-del-rey.md` e `.impeccable/critique/2026-12-29T15-00-40Z__confeccionesdelrey-cl.md`.
-- Referências visuais e recomendações: `referencias-visuais/`.
 - Ausências deliberadas: depoimentos de clientes, preços, prazos, RUT/endereço e volume de operação não constam no material.
 
 ## Product Principles

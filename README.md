@@ -53,7 +53,6 @@ public/
 - Sistema visual: `DESIGN.md`
 - Arquivo Pen: `design/confecciones-del-rey.pen`
 - Prévias: `design/preview/`
-- Referências e recomendações: `referencias-visuais/`
 
 ## Tema
 
